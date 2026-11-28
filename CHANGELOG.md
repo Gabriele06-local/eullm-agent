@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.39.7
+
+### Changed
+
+- **Video fino a 60 secondi** (Francesco, 28 novembre: "aumentare la durata
+  per esempio fino a 60 sec"): durate 10, 15, 20, 30, 45 e 60 secondi, fino
+  a 6 scene da 7 a 15 secondi l'una, sempre nella fascia economica del
+  modello (60 secondi in 6 scene con HeyGen a 480p: circa 1,27 $, 600
+  crediti). In una sola clip resta il massimo del modello (HeyGen 30).
+- **Il copione si riscrive anche quando cambia la durata**, non solo il
+  numero di scene: la voce è scritta per i secondi che ha, invece di essere
+  accelerata o lasciata corta. Succede solo premendo «Genera il video», è
+  gratis per la redazione e costa a noi meno di un centesimo di testo.
+
 ## 0.39.6
 
 ### Added
