@@ -69,8 +69,8 @@ log = logging.getLogger(__name__)
 
 OPENROUTER = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "x-ai/grok-imagine-video-1.5-lite"
-CHOICES = (10, 15, 20, 30)  # the durations offered to the newsroom
-MAX_SECONDS = 30
+CHOICES = (10, 15, 20, 30, 45, 60)  # the durations offered to the newsroom
+MAX_SECONDS = 60  # in scenes (Francesco, 2026-11-28: "aumentare la durata per esempio fino a 60 sec")
 LONG_SECONDS = 15  # over it some models (HeyGen Video) cost more per second
 ASPECT = "9:16"  # Reels, TikTok and Shorts are vertical
 KEEP_DAYS = 30  # the clip's bytes; the idea, its texts and its cost stay
@@ -78,7 +78,8 @@ MAX_BYTES = 200 * 1024 * 1024
 IDEAS = 3
 WORDS_PER_SECOND = 2.3  # what a narrator says calmly
 CATALOG_TTL = 6 * 3600
-MAX_SCENES = 5
+MAX_SCENES = 6
+MIN_SCENE = 7  # seconds: shorter scenes cut too fast for a voice
 VOICE_MODEL = "elevenlabs/eleven-multilingual-v2"
 VOICE = "george"
 SILENT = " Only the natural sounds of the place: no narrator, no dialogue, no song with lyrics."
@@ -530,15 +531,16 @@ RESCENE = (
 def rescene(db, tenant_id: str, video_id: int, core, scenes: int) -> bool:
     """The idea's script in `scenes` scenes (Francesco, 2026-11-28: "non si
     possono scegliere le scene da fare?"), written again by the model when
-    the person picks another number of scenes before making the video. The
-    ideas of before 0.39.5 get their scenes this way. False when nothing had
-    to change (or the clips are already asked)."""
+    the person picks another number of scenes or another length before
+    making the video (0.39.7: the voice is written for the seconds it has).
+    The ideas of before 0.39.5 get their scenes this way. False when the
+    clips are already asked."""
     scenes = max(1, min(MAX_SCENES, int(scenes)))
     with db.tenant(tenant_id) as s:
         row = s.execute(select(m.videos).where(m.videos.c.id == video_id)).first()
     if row is None:
         raise LookupError(video_id)
-    if row.parts or row.job_ref or row.status == "ready" or (row.scenes and len(row.scenes) == scenes):
+    if row.parts or row.job_ref or row.status == "ready":
         return False
     if core is None:
         raise CoreError("a model is needed to write the scenes")
@@ -757,7 +759,7 @@ def plans(maker: OpenRouterVideo, can_rewrite: bool = True) -> list[tuple[int, i
     for n in range(1, most + 1):
         for total in CHOICES:
             each = maker.scene_seconds(total, n)
-            if n > 1 and not 5 <= each <= LONG_SECONDS:
+            if n > 1 and not MIN_SCENE <= each <= LONG_SECONDS:
                 continue
             x = (each * n, n)
             if x[0] <= MAX_SECONDS and x not in out:

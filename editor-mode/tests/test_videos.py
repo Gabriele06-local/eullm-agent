@@ -192,7 +192,7 @@ def test_an_idea_in_another_language_stays_next_to_the_first(db, tenant):
     assert new.scene == first.scene and new.status == "idea" and first.language == "it"
     assert videos.language_of({"settings": {"videos_language": "de"}, "language": "it"}) == "de"
     assert videos.language_of({"language": {"value": "en"}}) == "en" and videos.language_of(None, "fr") == "fr"
-    assert videos.seconds_of({"settings": {"videos_seconds": 99}}) == 30 and videos.seconds_of(None, 15) == 15
+    assert videos.seconds_of({"settings": {"videos_seconds": 99}}) == 60 and videos.seconds_of(None, 15) == 15
 
 
 def test_a_restarted_worker_waits_for_the_same_job(db, tenant):
@@ -433,7 +433,7 @@ def test_ideas_come_in_scenes_and_never_send_people_away(db, tenant):
     bad = {"ideas": [{"title": "x", "scenes": [{"shot": "a", "text": "b", "voice": "Leggi tutto su eullm.eu"}]}]}
     with pytest.raises(ValueError):
         check(bad)
-    assert videos.scenes_of({"settings": {"videos_scenes": 9}}) == 5 and videos.scenes_of(None, 30) == 3
+    assert videos.scenes_of({"settings": {"videos_scenes": 9}}) == 6 and videos.scenes_of(None, 30) == 3
 
 
 def test_scenes_keep_each_clip_in_the_cheap_tier(db, tenant):
@@ -443,7 +443,9 @@ def test_scenes_keep_each_clip_in_the_cheap_tier(db, tenant):
         mk = heygen()
         with db.tenant(tenant) as s:  # 30 s: one clip 1.35 $, three clips of 10 s 0.60 $
             assert videos.price(s, 30, mk) == 675 and videos.price(s, 30, mk, 3) == 300
-        assert mk.choices(3) == [15, 21, 30] and mk.scene_seconds(30, 3) == 10
+        assert mk.choices(3) == [15, 21, 30, 45, 60] and mk.scene_seconds(30, 3) == 10
+        with db.tenant(tenant) as s:  # 60 s in 6 scenes of 10: twice 30 s in 3
+            assert videos.price(s, 60, mk, 6) == 600
 
 
 @needs_ffmpeg
@@ -541,7 +543,8 @@ def test_the_person_picks_seconds_and_scenes_before_making(db, tenant):
         if not montage.available():
             return
         assert 'value="30x3"' in page and "30 secondi · 3 scene · 300 crediti" in page
-        assert "30 secondi · una clip · 675 crediti" in page
+        assert "30 secondi · una clip · 675 crediti" in page and "60 secondi · 6 scene · 600 crediti" in page
+        assert 'value="45x2"' not in page  # 22 seconds a clip: over the cheap tier
         c.post(f"/ui/videos/{ids[0]}/make", data={"plan": "30x3"}, follow_redirects=False)
     with db.tenant(tenant) as s:
         job = s.execute(select(m.jobs.c.args).where(m.jobs.c.kind == "video")).scalar()
@@ -551,7 +554,11 @@ def test_the_person_picks_seconds_and_scenes_before_making(db, tenant):
     with respx.mock(assert_all_called=False) as router:
         llm = router.post("http://core.test/v1/llm/chat").mock(return_value=chat(json.dumps(split)))
         assert videos.rescene(db, tenant, ids[0], CoreClient("http://core.test", "tok"), 3)
-        assert not videos.rescene(db, tenant, ids[0], CoreClient("http://core.test", "tok"), 3)  # already done
+        with db.tenant(tenant) as s:
+            s.execute(m.videos.update().where(m.videos.c.id == ids[0]).values(parts=[{"ref": "job0", "seconds": 10}]))
+        assert not videos.rescene(db, tenant, ids[0], CoreClient("http://core.test", "tok"), 3)  # clips asked
+        with db.tenant(tenant) as s:
+            s.execute(m.videos.update().where(m.videos.c.id == ids[0]).values(parts=None))
     assert llm.call_count == 1
     with db.tenant(tenant) as s:
         row = s.execute(select(m.videos).where(m.videos.c.id == ids[0])).first()
@@ -562,3 +569,24 @@ def test_unlimited_videos_say_so(db, tenant):
     with_ideas(db, tenant)
     set_plan(db, tenant, max_videos_month=None)
     assert "senza limite e non consumano crediti" in logged_in(db, tenant, "editor").get("/videos").text
+
+
+def test_another_length_rewrites_the_voice_for_its_seconds(db, tenant):
+    from fastapi.testclient import TestClient
+
+    from editor import auth
+    from editor.api import create_app
+
+    if not montage.available():
+        return
+    ids, _ = scene_ideas(db, tenant)  # 3 scenes written for 30 seconds
+    token = auth.create_token(db, tenant, "editor-user", "editor")
+    with respx.mock(assert_all_called=False) as router:
+        heygen_catalog(router)
+        c = TestClient(create_app(db, core=CoreClient("http://core.test", "tok"), videomaker=heygen()))
+        c.post("/login", data={"token": token})
+        c.post(f"/ui/videos/{ids[0]}/make", data={"plan": "45x3"}, follow_redirects=False)
+    with db.tenant(tenant) as s:
+        job = s.execute(select(m.jobs.c.args).where(m.jobs.c.kind == "video")).scalar()
+        seconds = s.execute(select(m.videos.c.seconds).where(m.videos.c.id == ids[0])).scalar()
+    assert job["scenes"] == 3 and seconds == 45  # same scenes, longer: the script is written again

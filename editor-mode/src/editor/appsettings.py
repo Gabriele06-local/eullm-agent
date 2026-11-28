@@ -111,8 +111,9 @@ FIELDS = (
     Field("EDITOR_VIDEO_RESOLUTION", "video", N_("Risoluzione"), kind="select", default="720p",
           choices=(("480p", "480p"), ("720p", "720p"), ("768p", "768p"), ("1080p", "1080p"))),
     Field("EDITOR_VIDEO_SECONDS", "video", N_("Durata in secondi"), kind="number", default="10",
-          hint=N_("Da 4 a 30: il modello usa la durata più vicina che sa fare (Grok fino a 15, HeyGen Video e Wan "
-                  "fino a 30). Il prezzo in crediti vale ogni 10 secondi.")),
+          hint=N_("Da 4 a 60. I video a scene arrivano a 60 secondi (una clip ogni 7-15 secondi); in una sola clip "
+                  "il modello usa la durata più vicina che sa fare (Grok fino a 15, HeyGen Video e Wan fino a 30). "
+                  "Il prezzo in crediti vale ogni 10 secondi.")),
     Field("EDITOR_VIDEO_VOICE_MODEL", "video", N_("Modello della voce (facoltativo)"),
           placeholder="elevenlabs/eleven-multilingual-v2",
           hint=N_("La voce narrante dei video a scene, la stessa in tutte le scene. Vuoto: "
@@ -269,8 +270,8 @@ def _check(f: Field, value: str) -> str:
             ZoneInfo(value)
         except Exception:
             raise Invalid(N_("{label}: fuso orario sconosciuto (per esempio Europe/Rome).")) from None
-    if f.name == "EDITOR_VIDEO_SECONDS" and not 4 <= int(value) <= 30:
-        raise Invalid(N_("{label}: da 4 a 30 secondi."))
+    if f.name == "EDITOR_VIDEO_SECONDS" and not 4 <= int(value) <= 60:
+        raise Invalid(N_("{label}: da 4 a 60 secondi."))
     if f.name == "EDITOR_VIDEO_API_KEY" and not value.startswith("sk-or-"):
         raise Invalid(N_("{label}: la chiave di OpenRouter inizia con sk-or-."))
     if f.name in ("EDITOR_VIDEO_MODEL", "EDITOR_VIDEO_VOICE_MODEL") and "/" not in value:
