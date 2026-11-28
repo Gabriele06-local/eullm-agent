@@ -106,6 +106,9 @@ def test_copies_of_a_cover_become_pointers_on_upgrade(pg_urls):
             conn.execute("ALTER TABLE editor.tenants ADD COLUMN max_videos_month integer")
             conn.execute("ALTER TABLE editor.sites ADD COLUMN kind text NOT NULL DEFAULT 'web'")
             conn.execute("ALTER TABLE editor.sites ADD COLUMN handle text")
+            conn.execute("ALTER TABLE editor.tenants ADD COLUMN spend_paused_at timestamptz, "  # 0054
+                         "ADD COLUMN spend_told_at timestamptz, ADD COLUMN spend_spike jsonb, "
+                         "ADD COLUMN spend_resumed_at timestamptz")
             conn.execute("ALTER ROLE editor_app WITH LOGIN PASSWORD 'editor_app_test'")
             conn.execute(f'GRANT CONNECT ON DATABASE "{name}" TO editor_app')
         app = pg_urls[1].rsplit("/", 1)[0] + "/" + name

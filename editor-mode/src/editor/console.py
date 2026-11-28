@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 
-from . import accounts, appsettings, backups, billing, commerce, credits, installs, newsrooms, repo, trials, updates, usage
+from . import accounts, appsettings, backups, billing, commerce, credits, installs, newsrooms, repo, spikes, trials, updates, usage, videos
 from . import models as m
 from .auth import ROLES
 from .i18n import t
@@ -133,6 +133,27 @@ def register(app, ctx) -> None:
     def credit_prices() -> dict:
         with accounts._read(admin) as conn:
             return credits.prices(conn)
+
+    def guard() -> list[str]:
+        """What the spending rules see wrong now (Francesco, 2026-11-28): a
+        video's credits worth less than twice what it costs us, one key
+        for videos and covers."""
+        out = []
+        vm, im = getattr(ctx, "videomaker", None), getattr(ctx, "imager", None)
+        if vm is not None:
+            price = credit_prices().get("video", 0)
+            worth = credits.value(credits.packs(admin, True))
+            x = videos.margin(vm, price, worth, videos.UNIT_SECONDS) if price else None
+            if x is not None and x < videos.MIN_MARGIN:
+                out.append(t("Un video di 10 secondi costa {cost} $ e i suoi {credits} crediti valgono {worth} €: "
+                             "meno del doppio. I video pagati in crediti non partono finché non alzi il prezzo in "
+                             "Crediti o il prezzo dei pacchetti.",
+                             cost=f"{videos.real_cost(vm, videos.UNIT_SECONDS):.2f}".replace(".", ","),
+                             credits=price, worth=f"{price * worth:.2f}".replace(".", ",")))
+            if im is not None and getattr(im, "key", None) and getattr(im, "key", None) == getattr(vm, "key", None):
+                out.append(t("Video e copertine usano la stessa chiave OpenRouter: se i video la esauriscono, "
+                             "gli articoli escono senza immagine. Metti una chiave a parte in Impostazioni › Chiave OpenRouter dei video."))
+        return out
 
     def link(request: Request, token: str) -> str:
         base = (ctx.public_url or str(request.base_url)).rstrip("/")
@@ -348,6 +369,7 @@ def register(app, ctx) -> None:
             "statuses": billing.STATUS_LABELS, "money": billing.money, "online": ctx.gateway is not None,
             "refusals": refusals(), "trial_kinds": trials.LABELS,
             "updates": updates.state(updates.folder(ctx.updates_dir), INSTALLED), "installs": installs.summary(admin),
+            "spikes": spikes.spikes(admin), "guard": guard(),
             "backups": backups.state(updates.folder(ctx.updates_dir)) if view == "backup" else None,
             "app_settings": appsettings.view(admin) if view == "impostazioni" else None,
             "notice_error": notice_error, "new": None, "form": {}, "reopen": None, "q": "", **extra, **data},
@@ -910,6 +932,12 @@ def register(app, ctx) -> None:
         return back(t("Redazione {tenant} aggiornata.", tenant=tenant_id)
                     + (" " + t("Attenzione: {warning}", warning=res["warning"]) if res["warning"] else ""),
                     f"r-{tenant_id}--edit")
+
+    @app.post("/admin/newsrooms/{tenant_id}/resume")
+    def ui_resume(tenant_id: str, s=Depends(need_console)):
+        """«Riprendi» after anomalous spending (spikes.py)."""
+        spikes.resume(admin, tenant_id)
+        return back(t("Redazione {tenant}: il lavoro automatico riparte.", tenant=tenant_id), f"r-{tenant_id}")
 
     @app.post("/admin/newsrooms/{tenant_id}/active")
     def ui_active(tenant_id: str, active: str = Form(...), s=Depends(need_console)):

@@ -2425,6 +2425,20 @@ def register(app, ctx) -> None:
             if can and want.isdigit() and (not row.scenes or len(row.scenes) != n or seconds != row.seconds):
                 rewrite = n
             cost, left = vids.price_or_none(s, seconds, maker, n), credits.state(s).get("left", 0)
+            # The spending rules (Francesco, 2026-11-28: "dobbiamo rilevare i picchi anomali"): one video at a
+            # time, at most vids.MAX_HOUR an hour, and never credits worth less than twice what the video costs us.
+            why = vids.busy(s, video_id)
+            worth = credits.value(credits.packs(None, True, s=s)) if cost else None
+        if why == "one":
+            return done(back, t("C'è già un video in preparazione: aspetta che finisca, poi chiedi il prossimo."))
+        if why == "hour":
+            return done(back, t("Hai fatto {n} video nell'ultima ora: il prossimo si può chiedere tra poco.",
+                                n=vids.MAX_HOUR))
+        if cost and (x := vids.margin(maker, cost, worth, seconds, n)) is not None and x < vids.MIN_MARGIN:
+            log.warning("video %s of %s refused: its %s credits cover %.2f times its cost", video_id, c.tenant_id,
+                        cost, x)
+            return done(back, t("Questo video ora non si può fare: il suo prezzo in crediti è sotto il costo del "
+                                "servizio video. L'amministratore è avvisato."))
         try:
             vids.ask(db, c.tenant_id, video_id, c.name, seconds, maker, n)
         except credits.NoCredits:

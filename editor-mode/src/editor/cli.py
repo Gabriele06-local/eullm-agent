@@ -310,8 +310,12 @@ def cmd_worker(a):
                       iid=updates.this_install())
     from . import appsettings
     shared = updates.folder(st.updates_dir)
+    def every10():  # anomalous spending (spikes.py)
+        from . import spikes
+        spikes.watch(db, admin_database(), mail=mail, public_url=st.public_url)
+
     worker = queue.Worker(db, handlers(), concurrency=slots, hourly=hourly,
-                          beat=lambda state: updates.heartbeat(shared, state))
+                          beat=lambda state: updates.heartbeat(shared, state), every10=every10)
     # A change in /admin › Impostazioni: the running jobs end, then the worker
     # exits and Docker starts it again with the new values.
     appsettings.watch(admin_database(), worker.drain)

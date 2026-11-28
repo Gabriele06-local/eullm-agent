@@ -6,12 +6,13 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy import func, select
 
 from . import autopilot, delivery, drafts, evening as ev, images, menus, models as m, picks, profile as prof, proposals, quotas, sources, translate as tr, videos
 from .i18n import N_
 from .progress import step
-from .queue import Handlers, enqueue
+from .queue import Handlers, Retry, enqueue
 from .site import SiteCrawler
 
 log = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
                                 lambda language, final: enqueue(db, tenant, "translate", f"draft {final} {language}", {
                                     "draft_id": final, "language": language, "site_id": args["site_id"], "auto": True}),
                                 rewrite=lambda _old, notes: write("auto_fix", notes), cover=cover,
-                                translate_now=translate_now(tenant))
+                                translate_now=translate_now(tenant), cover_later=cover_later(tenant, args["site_id"]))
 
     def wpmenu(tenant: str, subject: str, args: dict) -> dict:
         """The WordPress menu with the site's sections."""
@@ -205,7 +206,7 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
                                     "draft_id": final, "language": language, "site_id": site_id, "auto": True}),
                                 rewrite=lambda _old, notes: ev.write(db, tenant, site_id, core_for(tenant), now, tz,
                                                                      notes=notes, proposal_id=d.proposal_id),
-                                cover=cover, translate_now=translate_now(tenant))
+                                cover=cover, translate_now=translate_now(tenant), cover_later=cover_later(tenant, site_id))
 
     def publish_job(tenant: str, site_id):
         # `together`: the article's translations, in the same commit when they go to the same repository.
@@ -222,9 +223,22 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
                                                need(core_for(tenant), "model (Core)"), args.get("auto"))
         return {"site_id": args["site_id"], "version": version}
 
+    def cover_later(tenant: str, site_id):
+        """A cover the image service could not draw while the article went out:
+        drawn again by an image job, which then updates the article online."""
+        if imager is None:
+            return None
+        return lambda did: enqueue(db, tenant, "image", f"draft {did}",
+                                   {"draft_id": did, "site_id": site_id, "update_online": True})
+
     def image(tenant: str, subject: str, args: dict) -> dict:
-        images.make(db, tenant, args["draft_id"], need(imager, "image service (EDITOR_IMAGES_API_KEY)"),
-                    core_for(tenant))
+        try:
+            images.make(db, tenant, args["draft_id"], need(imager, "image service (EDITOR_IMAGES_API_KEY)"),
+                        core_for(tenant))
+        except (images.ImageError, httpx.HTTPError) as e:
+            if args.get("update_online"):  # the article is out without its cover: tried again later
+                raise Retry(f"image service: {e}") from e
+            raise
         with db.tenant(tenant) as s:
             d = s.execute(select(m.drafts.c.title, m.drafts.c.site_id).where(m.drafts.c.id == args["draft_id"])).first()
             # Translations written before the image take it too. Their old
@@ -241,8 +255,17 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
                 m.publish_targets, tg.id == p.target_id)).where(
                 p.draft_id.in_(family), p.status == "published", p.mode == "publish", p.withdrawn_at.is_(None),
                 tg.kind != "telegram_channel")).scalar() or 0
+            pubs = []
+            if args.get("update_online"):  # the cover of an article already out (autopilot.finish)
+                pubs = list(s.execute(select(p.id).select_from(m.publications.join(
+                    m.publish_targets, tg.id == p.target_id)).where(
+                    p.draft_id.in_(family), p.status == "published", p.mode == "publish", p.withdrawn_at.is_(None),
+                    tg.kind != "telegram_channel")).scalars())
+        for pid in pubs:
+            enqueue(db, tenant, "change", f"update {pid}",
+                    {"publication_id": pid, "op": "update", "draft_id": None, "by": "redazione automatica"})
         return {"draft_id": args["draft_id"], "title": d.title if d else "", "site_id": d.site_id if d else None,
-                "online": online}
+                "online": online - len(pubs)}
 
     def video_ideas(tenant: str, subject: str, args: dict) -> dict:
         seconds = videos.site_seconds(db, tenant, args.get("site_id"),

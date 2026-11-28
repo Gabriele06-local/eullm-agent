@@ -695,11 +695,16 @@ def daily_round(db, tenant_id: str, site_id: int, core, n: int, seconds: int = 1
 
 
 def allowance(s, now: datetime | None = None) -> dict:
-    """The month's videos of the plan: included (None: no limit), used, left."""
+    """The month's videos of the plan: included (None: no limit, only for a
+    newsroom without a plan), used, left."""
     tid = s.info["tenant_id"]
-    limit = s.execute(select(m.tenants.c.max_videos_month).where(m.tenants.c.tenant_id == tid)).scalar()
+    r = s.execute(select(m.tenants.c.max_videos_month, m.tenants.c.customer_id).where(
+        m.tenants.c.tenant_id == tid)).first()
+    limit = r.max_videos_month if r is not None else None
     if limit is None:
-        return {"included": None, "used": 0, "left": None}
+        if r is None or r.customer_id is None:
+            return {"included": None, "used": 0, "left": None}  # the operator's own newsrooms, with no customer
+        limit = 0  # a customer's newsroom without a number: credits only, never unlimited (Francesco, 2026-11-28)
     v = m.videos.c
     used = s.execute(select(func.count()).select_from(m.videos).where(
         v.included.is_(True), v.made_at >= credits.month_start(s, now))).scalar() or 0
@@ -707,6 +712,31 @@ def allowance(s, now: datetime | None = None) -> dict:
 
 
 UNIT_SECONDS = 10  # the credit price of "Video per i social" is for every 10 seconds
+MIN_MARGIN = 2.0  # what the credits are worth is at least twice what the video costs (Francesco, 2026-11-28)
+VOICE_PER_SCENE = 0.012  # USD: a scene's voice, about 150 characters at 0.00008
+
+
+def real_cost(maker: OpenRouterVideo, seconds: int | None, scenes: int = 1) -> float | None:
+    """What the video costs us on OpenRouter (USD): its clips and, in scenes,
+    the voice; None when the model's price is not known."""
+    try:
+        each = maker.scene_seconds(seconds, scenes) if scenes > 1 else maker.fit_seconds(seconds)
+        one = maker.cost(each)
+    except Exception:  # noqa: BLE001 - the catalog not reachable
+        return None
+    if one is None:
+        return None
+    return one * max(1, scenes) + (VOICE_PER_SCENE * scenes if scenes > 1 or montage.available() else 0)
+
+
+def margin(maker: OpenRouterVideo, paid_credits: int, eur_per_credit: float | None, seconds: int | None,
+           scenes: int = 1) -> float | None:
+    """How many times the credits paid cover the real cost (a dollar taken as
+    a euro, on the safe side); None when either is not known."""
+    cost = real_cost(maker, seconds, scenes)
+    if not cost or not eur_per_credit or not paid_credits:
+        return None
+    return paid_credits * eur_per_credit / cost
 
 
 def units(seconds: int | None, maker: OpenRouterVideo | None = None, scenes: int = 1) -> float:
@@ -765,6 +795,22 @@ def plans(maker: OpenRouterVideo, can_rewrite: bool = True) -> list[tuple[int, i
             if x[0] <= MAX_SECONDS and x not in out:
                 out.append(x)
     return sorted(out)
+
+
+MAX_HOUR = 10  # videos a newsroom can have made in an hour
+
+
+def busy(s, video_id: int | None = None, now: datetime | None = None) -> str | None:
+    """Why the newsroom cannot ask another video now: one is already being
+    made, or MAX_HOUR were made in the last hour; None when it can."""
+    v = m.videos.c
+    making = s.execute(select(func.count()).select_from(m.videos).where(
+        v.status.in_(("queued", "making")), v.id != (video_id or 0))).scalar() or 0
+    if making:
+        return "one"
+    since = (now or datetime.now(UTC)) - timedelta(hours=1)
+    made = s.execute(select(func.count()).select_from(m.videos).where(v.made_at >= since)).scalar() or 0
+    return "hour" if made >= MAX_HOUR else None
 
 
 def ask(db, tenant_id: str, video_id: int, by: str, seconds: int | None = None,

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.39.8
+
+### Fixed
+
+- **Articoli senza copertina** (Francesco, 28 novembre: "negli ultimi 6
+  articoli per ben 2 volte non c'è l'immagine"). Se il servizio immagini
+  non risponde, la redazione automatica riprova dopo 20 e dopo 60 secondi.
+  Se ancora non riesce, la notizia esce lo stesso, ma la copertina viene
+  rifatta più tardi da sola (riprova a intervalli crescenti, fino a 8
+  volte) e l'articolo e le sue traduzioni si aggiornano sul sito senza
+  premere nulla. Prima l'articolo restava senza immagine finché qualcuno
+  non premeva «Crea l'immagine» e «Aggiorna sul sito».
+- **Un articolo aggiornato non torna in cima.** Rifare la copertina o
+  correggere un articolo già uscito cambiava la sua data con l'ora
+  dell'aggiornamento: la notizia del mattino su OpenAI e Apple è risalita
+  in prima pagina alle 22:36, accanto al Punto della Sera sullo stesso
+  tema. Ora un aggiornamento tiene la data di uscita, e cambia solo la
+  data di modifica.
+- **Il Punto della Sera ha un titolo suo** (Francesco: "è uguale anche il
+  titolo"): prendeva il titolo dell'articolo principale del giorno. Ora
+  il titolo comincia con «Il Punto della Sera ·» e al modello è chiesto un
+  titolo diverso da quello degli articoli.
+
+### Added
+
+- **Regole contro le spese anomale, senza tetto** (Francesco, 28 novembre:
+  "non un tetto perchè se poi i clienti aumentano ... dobbiamo rilevare i
+  picchi anomali"):
+  - ogni dieci minuti il worker confronta, redazione per redazione, la
+    spesa dell'ultima ora con la spesa oraria abituale degli ultimi 7
+    giorni; oltre 3 volte (e oltre 2 $) il lavoro automatico che spende
+    (articoli, traduzioni, copertine, idee video, Punto della Sera) va in
+    pausa, gli operatori ricevono un'email e /admin mostra la redazione in
+    rosso con i numeri e il pulsante «Riprendi». Pubblicazioni e
+    aggiornamenti continuano. Se il picco sono video chiesti dalle persone
+    e pagati in crediti, si avvisa e non si ferma nulla;
+  - mai sotto costo: se i crediti di un video valgono meno del doppio di
+    quanto costa a noi, il video non parte e /admin lo segnala;
+  - un video alla volta per redazione, al massimo 10 l'ora;
+  - video senza limite solo per le redazioni tue (senza cliente): una
+    redazione di un cliente con «Video social al mese» vuoto paga i video
+    in crediti;
+  - /admin avvisa se video e copertine usano la stessa chiave OpenRouter.
+
 ## 0.39.7
 
 ### Changed
