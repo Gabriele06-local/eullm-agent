@@ -37,6 +37,14 @@ def imager():
     return images.Imager("bfl-key", BFL, "flux-2-pro", httpx.Client(), poll=0)
 
 
+def test_jpeg_fill_bytes_do_not_hide_the_frame_size():
+    import struct
+
+    jpeg = (b"\xff\xd8\xff\xff\xff\xc0" + struct.pack(">H", 17) + b"\x08"
+            + struct.pack(">HH", 480, 640) + b"\x00" * 12)
+    assert images.size_of(jpeg) == (640, 480)
+
+
 def test_an_image_is_drawn_for_the_article_and_served_by_token(db, tenant):
     did, _ = approved_draft(db, tenant)
     with respx.mock() as router:

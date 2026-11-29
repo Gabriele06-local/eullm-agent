@@ -203,6 +203,9 @@ def size_of(content: bytes) -> tuple[int, int]:
                     i += 1
                     continue
                 marker = content[i + 1]
+                if marker == 0xFF:  # a fill byte before the real marker
+                    i += 1
+                    continue
                 length = struct.unpack(">H", content[i + 2:i + 4])[0]
                 if marker in (0xC0, 0xC1, 0xC2):
                     h, w = struct.unpack(">HH", content[i + 5:i + 9])
