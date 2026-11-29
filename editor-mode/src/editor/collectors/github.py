@@ -44,7 +44,7 @@ class GitHubCollector:
             raise ValueError(f"unexpected GitHub response: {str(data)[:200]}")
         items = []
         for repo in data.get("items") or []:
-            if not isinstance(repo, dict):
+            if not isinstance(repo, dict) or not all(k in repo for k in ("html_url", "full_name", "id")):
                 continue
             items.append(
                 Item(

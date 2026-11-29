@@ -103,6 +103,17 @@ def test_hackernews_rejects_non_dict_json():
                 COLLECTORS["hackernews"].fetch(c, SourceSpec("hackernews", ""))
 
 
+@respx.mock
+def test_github_skips_a_result_without_the_required_fields():
+    respx.get("https://api.github.com/search/repositories").mock(return_value=httpx.Response(200, json={"items": [
+        {"id": 1, "full_name": "a/b", "html_url": "https://github.com/a/b", "description": "ok"},
+        {"id": 2, "full_name": "c/d"},
+    ]}))
+    with httpx.Client() as c:
+        res = COLLECTORS["github"].fetch(c, SourceSpec("github", "https://api.github.com/search/repositories"))
+    assert [i.external_id for i in res.items] == ["gh:1"]
+
+
 def test_github_rejects_non_dict_json():
     with respx.mock() as router:
         router.get("https://api.github.com/search/repositories").mock(
