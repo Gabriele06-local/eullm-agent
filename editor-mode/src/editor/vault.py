@@ -84,7 +84,7 @@ def _aad(tenant_id: str, name: str) -> bytes:
 def put(db, tenant_id: str, name: str, value: str) -> None:
     from .publishing import SECRET_NAME
 
-    if not SECRET_NAME.match(name or "") or len(name) > 40:
+    if not SECRET_NAME.fullmatch(name or "") or len(name) > 40:
         raise VaultError("the secret name must be UPPERCASE letters and digits, words joined by single underscores")
     if not value or len(value) > 4096:
         raise VaultError("the secret is empty or longer than 4096 characters")

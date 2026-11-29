@@ -42,7 +42,7 @@ def test_a_secret_is_stored_encrypted_and_read_back(db, tenant, key):
 
 
 def test_bad_names_and_values_are_refused(db, tenant, key):
-    for name in ("lower", "A__B", "_X", "X" * 41):
+    for name in ("lower", "A__B", "_X", "X" * 41, "OK\n"):
         with pytest.raises(vault.VaultError, match="name"):
             vault.put(db, tenant, name, "v")
     for value in ("", "x" * 4097):
