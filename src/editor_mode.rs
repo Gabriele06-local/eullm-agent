@@ -39,6 +39,10 @@ pub struct Running {
     pub logs: PathBuf,
 }
 
+fn token_is_valid(token: &str) -> bool {
+    token.starts_with("edt_") && token.len() >= 40 && !token.chars().any(char::is_whitespace)
+}
+
 impl EditorMode {
     fn command(&self, core_url: &str, core_token: &str) -> Command {
         let mut cmd = Command::new(&self.exe);
@@ -125,8 +129,9 @@ impl EditorMode {
     async fn login_token(&self, core_url: &str, core_token: &str) -> Result<String> {
         let path = self.home.join("editor-token");
         if let Ok(t) = std::fs::read_to_string(&path) {
-            if !t.trim().is_empty() {
-                return Ok(t.trim().to_string());
+            let cached = t.trim();
+            if token_is_valid(cached) {
+                return Ok(cached.to_string());
             }
         }
         let out = self
@@ -163,4 +168,22 @@ fn write_private(path: &Path, content: &str) -> Result<()> {
     #[cfg(not(unix))]
     std::fs::write(path, content)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_plausible_token_is_reused() {
+        assert!(token_is_valid(
+            "edt_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV"
+        ));
+        assert!(!token_is_valid(""));
+        assert!(!token_is_valid("edt_abc"));
+        assert!(!token_is_valid("garbage-with-a-long-enough-length-to-pass"));
+        assert!(!token_is_valid(
+            "edt_abcdefghijklmnopqrstuvwxyz\nABCDEFGHIJ"
+        ));
+    }
 }
