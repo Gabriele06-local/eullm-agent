@@ -63,6 +63,17 @@ def test_times_come_back_in_utc(local):
     assert row.status_changed_at.tzinfo is UTC  # a default written by the database
 
 
+def test_source_config_is_compared_by_value(local):
+    _, db = local
+    with db.tenant("solo") as s:
+        repo.ensure_tenant(s, "solo", "Solo")
+        first = repo.upsert_source(s, "solo", kind="rss", name="f", url="https://cfg.example/f",
+                                   config={"q": 1, "sort": "x"})
+        again = repo.upsert_source(s, "solo", kind="rss", name="f", url="https://cfg.example/f",
+                                   config={"sort": "x", "q": 1})
+    assert first == again
+
+
 @pytest.mark.postgres
 def test_same_columns_as_postgres(local, pg_urls):
     """The SQLite schema follows the Alembic one, column by column."""

@@ -73,15 +73,15 @@ def upsert_source(
     config = config or {}
     src = m.sources
     aid = archive_source(s, kind=kind, name=name, url=url, config=config, origin=origin)
-    existing = s.execute(
-        select(src.c.id).where(
+    candidates = s.execute(
+        select(src.c.id, src.c.config).where(
             src.c.kind == kind,
             src.c.url == url,
-            src.c.config == config,
             own(),
             src.c.site_id.is_(None) if site_id is None else src.c.site_id == site_id,
         )
-    ).scalar()
+    ).all()
+    existing = next((r.id for r in candidates if (r.config or {}) == config), None)
     if existing is not None:
         s.execute(update(src).where(src.c.id == existing).values(name=name, weight=weight, archive_id=aid))
         return existing
@@ -117,9 +117,9 @@ def archive_source(s: Session, *, kind: str, name: str, url: str, config: dict |
     tenant = archive_tenant(s)
 
     def find():
-        return s.execute(select(src.c.id).where(
-            src.c.tenant_id == tenant, src.c.shared.is_(True), src.c.kind == kind, src.c.url == url,
-            src.c.config == config)).scalar()
+        rows = s.execute(select(src.c.id, src.c.config).where(
+            src.c.tenant_id == tenant, src.c.shared.is_(True), src.c.kind == kind, src.c.url == url)).all()
+        return next((r.id for r in rows if (r.config or {}) == config), None)
 
     found = find()
     if found is None:
