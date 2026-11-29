@@ -227,7 +227,8 @@ SYSTEM = (
     "stays someone's and is attributed. Write in your own words, never copying the articles' sentences. "
     "No em dashes, en dashes or double hyphens as pauses, no rhetorical questions, no triplets of adjectives, "
     "none of the stock phrases of machine-written text (" + style.examples() + "). "
-    "Format: the title says the day's story (not the name of the piece); the subtitle is one analytical "
+    "Format: the title says the day's story (not the name of the piece), in words of its own: never the title of "
+    "one of the articles, nor a title close to it, since that article is on the same page; the subtitle is one analytical "
     "sentence. The title and the subtitle state only what the articles say, no more certain and no larger: a "
     "link between two stories, a cause or an effect stays out of them and goes in the text as a reading; then 3 or 4 sections with headings, the first section without a heading, and the short last "
     "section if any; 600 to 1200 words. Write it as claims: every claim is one to three sentences and lists the "
@@ -237,6 +238,17 @@ SYSTEM = (
     '"seo": {"keyphrase": "<2-4 words>", "title": "<search title, max 60 chars>", '
     '"description": "<meta description, 120-155 chars>", "slug": "<url-words-with-hyphens>"}}'
 )
+
+
+def named(title: str, piece: str) -> str:
+    """The analysis' title with the name of the piece in front (Francesco,
+    2026-11-28: "è uguale anche il titolo": the evening analysis took the
+    title of the day's main article, and the two sat side by side on the
+    home page)."""
+    title = (title or "").strip()
+    if not title or title.casefold().startswith(piece.casefold()):
+        return title or piece
+    return f"{piece} · {title}"
 
 
 def plain_title(language: str | None, day) -> str:
@@ -356,6 +368,7 @@ def write(db, tenant_id: str, site_id: int, core, now: datetime, tz: str = "UTC"
     if article is None:
         raise CoreError("the model did not produce a valid analysis")
     article.subtitle = f"{piece}. {article.subtitle}".strip()[:300] if article.subtitle else piece
+    article.title = named(article.title, piece)
     sd = seo.parse(article.seo, article.title)
     body = drafts.render(article, sources, profile.get("language"), [])
     first = next((c.section for c in article.claims), None)

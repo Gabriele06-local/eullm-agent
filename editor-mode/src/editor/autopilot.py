@@ -17,6 +17,7 @@ import logging
 import math
 import re
 from datetime import UTC, datetime, time, timedelta
+from time import sleep
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -1171,8 +1172,28 @@ def one_commit(s, site_id: int, cfg: dict, language: str | None, languages: list
     return bool(first) and all(where(target_for(s, site_id, cfg, x, False)) == first for x in languages)
 
 
+COVER_WAITS = (20, 60)  # seconds before drawing the cover again: the image service busy or slow
+
+
+def _cover(cover, draft_id: int) -> bool:
+    """Draw the cover, again after COVER_WAITS when the image service fails."""
+    step(N_("Immagine di copertina"))
+    for wait in (*COVER_WAITS, None):
+        try:
+            cover(draft_id)
+            return True
+        except Exception as e:  # noqa: BLE001 - an article without a cover still goes out
+            log.warning("cover for draft %s failed: %s", draft_id, e)
+            if wait is None:
+                return False
+            step(N_("Il servizio immagini non risponde: riprovo tra {n} secondi"), n=wait)
+            sleep(wait)
+    return False
+
+
 def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, translate=lambda language, draft_id: None,
-           rewrite=None, cover=None, rounds: int = 0, corrected: bool = False, translate_now=None) -> dict:
+           rewrite=None, cover=None, rounds: int = 0, corrected: bool = False, translate_now=None,
+           cover_later=None) -> dict:
     """After the draft: the guardrails, the editor-in-chief, the cover, the
     label, the approval and the publication. `publish(pub_id)` queues the
     sending, `translate(language, draft_id)` a translation into each of the site's
@@ -1270,7 +1291,8 @@ def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, transla
         if not corrected and cited >= need:  # a missing outlet is not corrected: it is written again
             step(N_("Il caporedattore AI corregge l'articolo invece di scartarlo: {why}"), why="; ".join(fixable)[:300])
             if correct(db, tenant_id, d, fixable, core):
-                res = finish(db, tenant_id, draft_id, core, publish, translate, rewrite, cover, rounds, corrected=True)
+                res = finish(db, tenant_id, draft_id, core, publish, translate, rewrite, cover, rounds, corrected=True,
+                             cover_later=cover_later)
                 return res if res.get("discarded") or res.get("held") else {**res, "corrected": fixable}
         if evening:
             # The evening analysis is never lost: first its headline goes plain (its name and date), the
@@ -1280,7 +1302,8 @@ def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, transla
 
             if ev.plain_headline(db, tenant_id, d):
                 step(N_("Il caporedattore AI rilegge il Punto della Sera con titolo e sommario neutri"))
-                res = finish(db, tenant_id, draft_id, core, publish, translate, rewrite, cover, rounds, corrected=True)
+                res = finish(db, tenant_id, draft_id, core, publish, translate, rewrite, cover, rounds, corrected=True,
+                             cover_later=cover_later)
                 return res if res.get("held") or res.get("discarded") else {**res, "plain_headline": fixable}
             if rewrite is None or rounds >= FIX_ROUNDS:
                 return _stop(db, tenant_id, d, fixable, out, discard=False)
@@ -1292,14 +1315,15 @@ def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, transla
             again = rewrite(draft_id, "; ".join(fixable)[:3000])
         except (CoreError, ValueError, quotas.QuotaExceeded) as e:
             return {**out, "discarded": fixable + [t("non riscritto: {error}", lang, error=e)]}
-        res = finish(db, tenant_id, again, core, publish, translate, rewrite, cover, rounds + 1)
+        res = finish(db, tenant_id, again, core, publish, translate, rewrite, cover, rounds + 1,
+                     cover_later=cover_later)
         return {**res, "rewritten_from": draft_id}
-    if cover is not None:
-        step(N_("Immagine di copertina"))
-        try:
-            cover(draft_id)
-        except Exception as e:  # an article without a cover still goes out
-            log.warning("cover for draft %s failed: %s", draft_id, e)
+    if cover is not None and not _cover(cover, draft_id):
+        # The news does not wait (Francesco, 2026-11-28: "negli ultimi 6 articoli per ben 2 volte non c'è
+        # l'immagine"): it goes out, the cover is drawn again later and the article is updated on the site.
+        out["cover_later"] = True
+        if cover_later is not None:
+            cover_later(draft_id)
     with db.tenant(tenant_id) as s:
         d = s.execute(select(m.drafts).where(m.drafts.c.id == draft_id)).first()
     with db.tenant(tenant_id) as s:

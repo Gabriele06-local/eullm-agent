@@ -92,6 +92,11 @@ tenants = Table(
     Column("credits_alert", Text),  # last alert sent: "YYYY-MM:80" or "YYYY-MM:100"
     Column("extra_languages", JSONB),  # languages bought beyond the plan, by site: {"<site id>": n}
     Column("max_videos_month", Integer),  # social videos included every month (videos.py); null: no limit
+    # Anomalous spending (spikes.py): paused since, told at, the numbers, resumed at.
+    Column("spend_paused_at", _ts()),
+    Column("spend_told_at", _ts()),
+    Column("spend_spike", JSONB),
+    Column("spend_resumed_at", _ts()),
 )
 
 sites = Table(

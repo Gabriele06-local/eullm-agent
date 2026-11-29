@@ -44,6 +44,23 @@ from .markdown import to_html
 log = logging.getLogger(__name__)
 
 
+
+def keep_date(payload: dict, pub) -> None:
+    """An update keeps the day and hour the article first went out (Francesco,
+    2026-11-28: a cover drawn again at 22:36 moved the morning's article to
+    the top of the home page, next to the evening analysis on the same
+    story); only dateModified says when it changed."""
+    first = next((x.get("datePublished") for x in (pub.payload or {}).get("jsonld") or [] if x.get("datePublished")),
+                 None) or (pub.published_at.isoformat() if pub.published_at else None)
+    if not first:
+        return
+    now = datetime.now(UTC).isoformat()
+    for item in payload.get("jsonld") or []:
+        if "datePublished" in item:
+            item["datePublished"] = first
+        if "dateModified" in item:
+            item["dateModified"] = now
+
 class PublishError(RuntimeError):
     pass
 
@@ -637,6 +654,7 @@ class Publisher:
             payload = build_payload(s, d)
             if (pub.payload or {}).get("slug"):  # the address stays the same
                 payload["slug"] = pub.payload["slug"]
+            keep_date(payload, pub)
             image = images.content(s, d.id)
         result = self._change(db, tenant_id, pub, target, "update", payload, image)
         if result["status"] == "failed":

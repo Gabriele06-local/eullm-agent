@@ -235,6 +235,14 @@ def packs(admin, active_only: bool = False, s=None) -> list[dict]:
         return [dict(r._mapping) for r in conn.execute(q).all()]
 
 
+def value(packs: list[dict]) -> float | None:
+    """What one credit is worth at least, in euro: the cheapest credit of the
+    active packs (the biggest pack); None without packs."""
+    worth = [p["price_cents"] / 100 / p["credits"] for p in packs
+             if p.get("active", True) and p.get("credits") and p.get("price_cents")]
+    return min(worth) if worth else None
+
+
 def get_pack(conn, code: str):
     pack = conn.execute(select(m.credit_packs).where(m.credit_packs.c.code == code)).first()
     if pack is None:

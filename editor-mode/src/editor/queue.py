@@ -41,6 +41,12 @@ from .repo import ARCHIVE
 
 log = logging.getLogger(__name__)
 
+
+class Retry(RuntimeError):
+    """Raised by a job whose service fails for a while (the image service for
+    a cover drawn after the article went out): it runs again by itself later."""
+
+
 HEARTBEAT_SECONDS = 30
 STALE_SECONDS = 300  # no heartbeat for this long: the worker is gone
 POLL_SECONDS = 2.0
@@ -165,6 +171,12 @@ def run(db, job: Job, handlers: Handlers) -> bool:
     if fn is None:
         finish(db, job, f"no handler for job kind {job.kind!r}")
         return False
+    from . import spikes
+
+    if job.kind not in spikes.FREE_KINDS and spikes.paused(db, job.tenant_id):
+        # Anomalous spending (spikes.py): the work waits until an operator resumes the newsroom.
+        later(db, job, "paused: anomalous spending, waiting for «Riprendi» in /admin", spikes.PAUSE_RETRY)
+        return False
     stop = threading.Event()
 
     def beat():
@@ -182,7 +194,7 @@ def run(db, job: Job, handlers: Handlers) -> bool:
         with acting_for(job.tenant_id), progress.running(db, job.tenant_id, job.id):
             result = fn(job.tenant_id, job.subject, job.args)
     except Exception as e:
-        if transient(e) and job.attempts < MAX_TRANSIENT_ATTEMPTS:
+        if (transient(e) or isinstance(e, Retry)) and job.attempts < MAX_TRANSIENT_ATTEMPTS:
             # The model provider is down for a while: the work waits and
             # runs again by itself, nobody has to press anything.
             log.warning("%s for tenant %s (%s) waits for the model: %s", job.kind, job.tenant_id, job.subject, e)
@@ -255,10 +267,11 @@ class Worker:
     queued again by requeue_stale."""
 
     def __init__(self, db, handlers: Handlers, concurrency: int = 1, name: str | None = None, hourly=None,
-                 beat=None):
+                 beat=None, every10=None):
         self.db = db
         self.beat = beat  # beat(state): "alive" every minute, for the host's watchdog (updates.heartbeat)
         self.hourly = hourly  # also run at the start of each hour (billing.lifecycle)
+        self.every10 = every10  # and every ten minutes (spikes.watch)
         self.handlers = handlers
         self.concurrency = max(1, concurrency)
         self.name = name or f"{socket.gethostname()}:{os.getpid()}"
@@ -306,9 +319,17 @@ class Worker:
             log.exception("heartbeat not written")
 
     def _clock(self):
-        last_hour = None
+        last_hour = last_ten = None
         while not self.stopping.is_set():
             self._beat()
+            ten = datetime.now(UTC).replace(second=0, microsecond=0)
+            ten = ten.replace(minute=ten.minute - ten.minute % 10)
+            if self.every10 is not None and ten != last_ten:
+                last_ten = ten
+                try:
+                    self.every10()
+                except Exception:
+                    log.exception("ten-minute task failed")
             try:
                 requeue_stale(self.db)
                 hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)

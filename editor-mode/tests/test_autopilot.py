@@ -908,3 +908,31 @@ def test_one_section_keeps_to_its_share_of_the_day(db, tenant):
                 opportunity=60, title=title, angle="", format="news", generated_by="model", status="proposed",
                 created_at=now, basis={"kind": "news", "section": section}))
         assert sorted(r.basis["section"] for r in ap.choose(s, site_id, cfg, now, 10)) == ["Mondo", "Scienza"]
+
+
+def test_a_cover_that_fails_is_tried_again_then_drawn_after_the_article_is_out(db, tenant, monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", public_resolver)
+    monkeypatch.setattr(ap, "COVER_WAITS", (0, 0))
+    did, site_id, prop = _written(db, tenant)
+    settings(db, tenant, site_id, min_sources=1)
+    pub.add_target(db, tenant, site_id, "webhook", "sito", {"url": "https://hooks.example/it"}, None)
+    sent, tries, later = [], [], []
+
+    def busy_once(draft_id):  # the image service fails, then draws
+        tries.append(draft_id)
+        if len(tries) == 1:
+            raise RuntimeError("image service answered 503")
+
+    with respx.mock() as router:
+        router.post(CORE).mock(return_value=chat(json.dumps({"publish": True, "problems": []})))
+        out = ap.finish(db, tenant, did, core(), sent.append, cover=busy_once, cover_later=later.append)
+    assert tries == [did, did] and not later and "cover_later" not in out and len(sent) == 1
+
+    def down(draft_id):
+        raise RuntimeError("image service answered 503")
+
+    did2, _, _ = _written(db, tenant, prop)
+    with respx.mock() as router:
+        router.post(CORE).mock(return_value=chat(json.dumps({"publish": True, "problems": []})))
+        out = ap.finish(db, tenant, did2, core(), sent.append, cover=down, cover_later=later.append)
+    assert out["cover_later"] and later == [did2] and len(sent) == 2  # the news does not wait

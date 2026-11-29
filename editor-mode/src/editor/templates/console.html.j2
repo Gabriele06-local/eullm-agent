@@ -28,6 +28,17 @@
   {% if error %}<p class="error" role="alert" id="top-error">{{ error }}{% if twin %} <a href="/admin/customers/{{ twin }}">{{ _('Apri il cliente') }}</a>{% endif %}</p>{% endif %}
   {% if updates.busy %}<p class="notice" role="status"><span>{{ _('Aggiornamento alla {version} in corso: non serve rilanciarlo.', version=(updates.pending or {}).version or (updates.status or {}).version) }}</span> <a href="/admin/updates">{{ _('Segui') }}</a></p>
   {% elif updates.newer and view != 'aggiornamenti' %}<p class="notice row" role="status" style="justify-content: space-between;"><span>{{ _('È disponibile la versione {version} (installata: {installed}).', version=updates.available.version, installed=updates.installed) }}</span><a href="/admin/updates">{{ _('Aggiorna') }}</a></p>{% endif %}
+  {% for w in guard %}<p class="error" role="alert">{{ w }}</p>{% endfor %}
+  {% for sp in spikes %}{% set x = sp.spend_spike or {} %}
+  <section class="{{ 'error' if sp.spend_paused_at else 'notice' }}" role="{{ 'alert' if sp.spend_paused_at else 'status' }}">
+    <p><strong>{{ _('Spesa anomala in {name}', name=sp.name) }}</strong>: {{ _("{hour} $ in un'ora, di solito {usual} $ l'ora.", hour='%.2f'|format(x.hour or 0), usual='%.2f'|format(x.usual or 0)) }}
+    {% if x.by %}{{ _('Passi che hanno speso di più:') }} {% for k, v in (x.by.items()|list)[:5] %}{{ k }} {{ '%.2f'|format(v) }} ${% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+    {% if sp.spend_paused_at %}
+    <p>{{ _('Il lavoro automatico che spende è in pausa; pubblicazione e aggiornamenti continuano.') }}</p>
+    <form method="post" action="/admin/newsrooms/{{ sp.tenant_id }}/resume"><button type="submit">{{ _('Riprendi') }}</button> <a href="/admin/newsrooms/{{ sp.tenant_id }}">{{ _('Apri la redazione') }}</a></form>
+    {% else %}<p>{{ _('Sono video chiesti dalle persone e pagati in crediti: nulla è stato fermato.') }}</p>{% endif %}
+  </section>
+  {% endfor %}
   {% if new %}
   <section class="card pad created" aria-labelledby="h-new">
     <h2 id="h-new">{{ new.what }}</h2>

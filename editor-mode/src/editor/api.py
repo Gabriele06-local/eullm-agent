@@ -634,7 +634,8 @@ def create_app(db, core=None, admin=None, mail=None, public_url: str = "", gatew
                                      run_delivery=run_delivery, gateway=gateway))
     readers.register(app, db, admin, pages, mail, public_url)
     console.register(app, SimpleNamespace(db=db, admin=admin, pages=pages, core=core, mail=mail,
-                                          public_url=public_url, gateway=gateway, updates_dir=updates_dir))
+                                          public_url=public_url, gateway=gateway, updates_dir=updates_dir,
+                                          videomaker=videomaker, imager=imager))
 
     @app.exception_handler(HTTPException)
     def errors(request: Request, exc: HTTPException):

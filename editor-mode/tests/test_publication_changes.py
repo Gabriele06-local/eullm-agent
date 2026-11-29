@@ -242,3 +242,23 @@ def test_a_webhook_update_carries_the_cover_of_now(db, tenant, monkeypatch):
         assert publisher.update(db, tenant, pid, "francesco")["status"] == "updated"
     sent = json.loads(hook_in.calls[0].request.content)
     assert sent["event"] == "update" and sent["image"]["url"] == f"https://editor.example.com/media/{token}"
+
+
+def test_a_cover_drawn_later_updates_the_article_by_itself(db, tenant, monkeypatch):
+    """The article went out without its cover (the image service down): the
+    image job draws it and queues the update of the article online; while
+    the service is still down the job waits and runs again by itself."""
+    from editor import queue, work
+    from test_images import BFL, fake_bfl, imager
+    did, site_id, pid = _wordpress(db, tenant, monkeypatch)
+    job = {"draft_id": did, "site_id": site_id, "update_online": True}
+    with respx.mock(assert_all_called=False) as router, pytest.raises(queue.Retry):
+        router.post(f"{BFL}/flux-2-pro").mock(return_value=httpx.Response(503, text="busy"))
+        work.handlers(db, imager=imager())["image"](tenant, f"draft {did}", job)
+    with respx.mock() as router:
+        fake_bfl(router)
+        done = work.handlers(db, imager=imager())["image"](tenant, f"draft {did}", job)
+    with db.tenant(tenant) as s:
+        changes = s.execute(select(m.jobs.c.args).where(m.jobs.c.kind == "change")).scalars().all()
+    assert done["online"] == 0 and [c["publication_id"] for c in changes] == [pid]
+    assert changes[0]["op"] == "update" and changes[0]["by"] == "redazione automatica"
