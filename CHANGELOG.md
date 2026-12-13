@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.39.21
+
+### Fixed
+
+- **La redazione automatica prende solo notizie delle rubriche del sito**
+  (aitoday.it, 13 dicembre: con le rubriche Tecnologia, Intelligenza
+  artificiale e Scienza, alle 8 sono usciti l'autobomba a Kyiv e la tregua in
+  Ucraina sotto "Mondo", l'accordo Usa-Vietnam sotto "Tecnologia" e l'accordo
+  Canada-India senza rubrica). Una proposta che non stava in nessuna rubrica
+  non aveva tetto giornaliero e pesava 100%, più delle rubriche fissate al
+  50%: passava davanti. Negli ultimi due giorni le proposte senza rubrica
+  scritte avevano l'opportunità media più alta (81 contro 68 dell'IA). Ora,
+  quando il sito ha delle rubriche:
+  - il pianificatore propone solo notizie di una rubrica; quelle che non
+    rientrano in nessuna non diventano proposte, e senza il modello non si
+    propone niente "a formula";
+  - la scelta di ogni ora, le breaking news, gli anticipi e gli extra
+    scartano le proposte fuori rubrica (motivo "fuori dalle rubriche del
+    sito", che il pianificatore poi legge tra le lezioni);
+  - il caporedattore AI scarta l'articolo che non è di nessuna rubrica,
+    senza riscriverlo e prima della copertina, invece di metterlo nella
+    rubrica più vicina.
+- **Una rubrica tolta non torna dalle proposte vecchie.** Le proposte di Kyiv
+  e della tregua erano nate il 12/12 alle 6:02 con la versione del profilo
+  che aveva ancora Mondo; alle 8:40 è stata approvata la versione con tre
+  rubriche, ma chi scrive usava il profilo della proposta. Ora la bozza si
+  scrive con il profilo in uso, e una rubrica che il sito non ha più viene
+  tolta dall'articolo prima della pubblicazione.
+- **Togliere una rubrica dall'elenco la toglie ovunque**: anche dalle
+  priorità fissate, dai pesi della settimana e dalle rubriche aggiunte dalla
+  redazione, che non la aggiunge più.
+
 ## 0.39.20
 
 ### Fixed

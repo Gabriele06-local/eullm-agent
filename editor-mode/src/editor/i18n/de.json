@@ -3152,5 +3152,6 @@
  "I backup automatici sono spenti e l'ultimo archivio è del {date}: accendili in Backup.": "Automatische Sicherungen sind aus und das letzte Archiv ist vom {date}: schalte sie unter Backup ein.",
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Automatische Sicherungen sind aus und auf dem Server liegt kein Archiv: schalte sie unter Backup ein.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "Die letzte Sicherung ist vom {date}: die geplanten laufen nicht. Sieh unter Backup nach.",
- "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "Auf dem Server liegt kein Sicherungsarchiv: die geplanten Sicherungen laufen nicht. Sieh unter Backup nach."
+ "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "Auf dem Server liegt kein Sicherungsarchiv: die geplanten Sicherungen laufen nicht. Sieh unter Backup nach.",
+ "fuori dalle rubriche del sito": "außerhalb der Rubriken der Website"
 }

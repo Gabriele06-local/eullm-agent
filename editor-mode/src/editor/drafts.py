@@ -1139,7 +1139,12 @@ def write_draft(db, tenant_id: str, proposal_id: int, core: CoreClient, client: 
             cited, same = event_items(s, cited, prop.title, also=(prop.basis or {}).get("same_event") or ())
         context = context_items(s, cited, same)
         ids = cited + same + context
-        profile = s.execute(select(m.editorial_profiles.c.body).where(m.editorial_profiles.c.id == prop.profile_id)).scalar()
+        # The line in use, not the one the proposal was made under: a proposal lives a day and a half,
+        # and one made under a retired version (Francesco 2026-12-13: made at 6:02 under the version
+        # with Mondo, approved away at 8:40, written the next morning) went out under Mondo.
+        profile = s.execute(select(m.editorial_profiles.c.body).where(
+            m.editorial_profiles.c.site_id == prop.site_id, m.editorial_profiles.c.status == "approved")).scalar() \
+            or s.execute(select(m.editorial_profiles.c.body).where(m.editorial_profiles.c.id == prop.profile_id)).scalar()
         from .opportunity import related_posts
 
         news = list(s.execute(select(m.source_items.c.title).where(m.source_items.c.id.in_(cited))).scalars())

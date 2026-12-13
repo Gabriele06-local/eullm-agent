@@ -3152,5 +3152,6 @@
  "I backup automatici sono spenti e l'ultimo archivio è del {date}: accendili in Backup.": "Las copias automáticas están apagadas y el último archivo es del {date}: actívalas en Copia de seguridad.",
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Las copias automáticas están apagadas y no hay ningún archivo en el servidor: actívalas en Copia de seguridad.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "La última copia es del {date}: las programadas no se están ejecutando. Mira en Copia de seguridad.",
- "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "No hay ningún archivo de copia en el servidor: las copias programadas no se están ejecutando. Mira en Copia de seguridad."
+ "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "No hay ningún archivo de copia en el servidor: las copias programadas no se están ejecutando. Mira en Copia de seguridad.",
+ "fuori dalle rubriche del sito": "fuera de las secciones del sitio"
 }

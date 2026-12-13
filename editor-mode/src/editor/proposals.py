@@ -169,7 +169,7 @@ def full_line(full: list[str] | None) -> list[str]:
 
 
 def _prompt(profile: dict, label: str, items, learned: list[str] | None = None) -> str:
-    from .autopilot import brief_lines, priority_lines
+    from .autopilot import brief_lines, priority_lines, sections_rule
 
     style = profile.get("style", {})
     lines = [
@@ -179,6 +179,7 @@ def _prompt(profile: dict, label: str, items, learned: list[str] | None = None) 
         f"Tone: {style.get('tone') or 'not determined'}; usual formats: {', '.join(style.get('formats', [])) or 'unknown'}",
         f"Subtopics: {', '.join(s['name'] for s in profile.get('subtopics', []))}",
         *brief_lines(profile),
+        *sections_rule(profile),
         *priority_lines(profile),
         *(learned or []),
         f"Topic: {label}",
