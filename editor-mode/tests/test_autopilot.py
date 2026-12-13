@@ -1002,6 +1002,83 @@ def test_a_section_limit_counts_the_articles_already_written_today(db, tenant):
             "section"] == "Economia"
 
 
+def test_a_story_outside_the_sections_never_goes_out(db, tenant):
+    """Francesco 2026-12-13, aitoday.it with Tecnologia 50%, IA 300%,
+    Scienza 50%: at 8 a car bomb in Kyiv and the truce in Ukraine went out
+    under Mondo, a trade deal under nothing. A proposal outside the
+    sections had no daily limit and weighed 100%, over the rubrics at 50%:
+    it came first. Now it is turned down, as breaking news too."""
+    secs = ["Tecnologia", "Intelligenza artificiale", "Scienza"]
+    cfg = {**ap.settings_of(None), "sections": secs, "per_day": 6, "min_sources": 0, "min_opportunity": 0,
+           "section_weights": {"Tecnologia": 0.5, "Intelligenza artificiale": 3.0, "Scienza": 0.5}}
+    assert ap.off_sections(cfg, {"section": ""}) and ap.off_sections(cfg, {"section": "Mondo"})
+    assert not ap.off_sections(cfg, {"section": "scienza"}) and not ap.off_sections({**cfg, "sections": []}, {})
+    site_id = setup_site(db, tenant)
+    props.propose(db, tenant, site_id, opp.score_site(db, tenant, site_id), None, limit=1)
+    day = datetime(2026, 12, 12, 23, tzinfo=UTC)
+    now = datetime(2026, 12, 13, 7, 1, tzinfo=UTC)
+    with db.tenant(tenant) as s:
+        first = s.execute(select(m.proposals).where(m.proposals.c.site_id == site_id)).first()
+        s.execute(m.proposals.delete().where(m.proposals.c.site_id == site_id))
+
+        def proposal(title, section, o):
+            return s.execute(insert(m.proposals).values(
+                tenant_id=tenant, site_id=site_id, topic_id=first.topic_id, profile_id=first.profile_id,
+                opportunity=o, title=title, angle="", format="news", generated_by="model", status="proposed",
+                created_at=now, basis={"kind": "news", **({"section": section} if section else {})})
+                .returning(m.proposals.c.id)).scalar_one()
+
+        kyiv = proposal("Autobomba a Kyiv, quattro morti tra cui un generale", None, 95)
+        truce = proposal("Tregua in Ucraina per le feste", "Mondo", 92)
+        chip = proposal("Nuovo chip quantistico di Google", "Scienza", 60)
+        model = proposal("Esce un nuovo modello linguistico aperto", "Intelligenza artificiale", 50)
+        assert ap.breaking_news(s, site_id, {**cfg, "breaking_hours": 3, "breaking_outlets": 0}, now).id == chip
+        picked = ap.choose(s, site_id, cfg, now, 4, since=day)
+        assert [r.id for r in picked] == [model, chip]
+        status = dict(s.execute(select(m.proposals.c.id, m.proposals.c.status).where(
+            m.proposals.c.id.in_([kyiv, truce]))).all())
+        assert status == {kyiv: "rejected", truce: "rejected"}
+
+
+def test_the_editor_in_chief_discards_an_article_outside_the_sections(db, tenant):
+    """The planner filed a trade deal under Tecnologia: the editor-in-chief
+    says it belongs to none of the sections and it is discarded, not written
+    again and without a cover."""
+    did, site_id, _ = _written(db, tenant)
+    settings(db, tenant, site_id, min_sources=1, sections=["Tecnologia", "Scienza"])
+    drawn = []
+    with respx.mock() as router:
+        ask = router.post(CORE).mock(return_value=chat(json.dumps(
+            {"publish": False, "outside": True, "section": "Tecnologia",
+             "problems": ["Un accordo commerciale non è di nessuna rubrica del sito."]})))
+        out = ap.finish(db, tenant, did, core(), lambda *a: None, cover=drawn.append)
+        system = json.loads(ask.calls[0].request.content)["messages"][0]["content"]
+    assert "outside" in system and out.get("discarded") and not drawn and len(ask.calls) == 1
+    with db.tenant(tenant) as s:
+        d = s.execute(select(m.drafts).where(m.drafts.c.id == did)).first()
+    assert d.status == "rejected" and "section" not in (d.seo or {})
+
+
+def test_a_rubric_taken_off_the_list_is_gone_everywhere(db, tenant):
+    """A rubric the owner removes does not come back as one the newsroom
+    had added under the same name, nor with its old fixed priority."""
+    site_id = setup_site(db, tenant)
+    settings(db, tenant, site_id, sections=["Mondo", "Tecnologia"])
+    with db.tenant(tenant) as s:
+        p = m.editorial_profiles
+        for r in s.execute(select(p.c.id, p.c.body).where(p.c.site_id == site_id)).all():
+            body = {**r.body, "settings": {**r.body["settings"], "rubrics": {
+                "added": [{"name": "Mondo", "keywords": ["guerra"]}], "pinned": {"Mondo": 0.25, "Tecnologia": 0.5}}}}
+            s.execute(update(p).where(p.c.id == r.id).values(body=body))
+    settings(db, tenant, site_id, sections=["Tecnologia"])
+    with db.tenant(tenant) as s:
+        body = s.execute(select(m.editorial_profiles.c.body).where(
+            m.editorial_profiles.c.site_id == site_id, m.editorial_profiles.c.status == "approved")).scalar()
+    cfg = ap.settings_of(body)
+    assert ap.sections_of(cfg) == ["Tecnologia"] and cfg["section_weights"] == {"Tecnologia": 0.5}
+    assert body["settings"]["rubrics"]["refused"] == ["Mondo"]
+
+
 def test_a_cover_that_fails_is_tried_again_then_drawn_after_the_article_is_out(db, tenant, monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", public_resolver)
     monkeypatch.setattr(ap, "COVER_WAITS", (0, 0))

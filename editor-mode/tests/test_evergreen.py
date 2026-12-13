@@ -126,7 +126,7 @@ def test_a_theme_is_written_as_a_guide_and_checked_as_one():
     assert "not on one event" not in drafts._prompt(body, news, {}) and drafts.ANALYSIS in drafts._prompt(body, news, {})
     assert "joins separate news events" in autopilot.CHECK_SYSTEM
     assert "joins separate news events" not in autopilot.THEMED_CHECK_SYSTEM
-    assert autopilot.THEMED_CHECK_SYSTEM.endswith(autopilot.REPEATS)
+    assert autopilot.THEMED_CHECK_SYSTEM.endswith(autopilot.REPEATS + autopilot.OFF_SECTIONS)
 
 
 def test_the_plan_page_says_why_the_site_needs_the_theme(db, tenant):

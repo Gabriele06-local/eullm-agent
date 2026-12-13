@@ -125,7 +125,13 @@ REPEATS = (
     "the listed article, copied exactly>\" when this article tells the same story again with no new fact in its "
     "title and opening, and set publish to false; a new development (a decision, a result, an answer, a "
     "number that is news itself) is not a repeat, and then repeats is null")
-CHECK_SYSTEM = _check_system(RULES, "article", ", two stories joined") + REPEATS
+# With sections, an article that fits none of them is not the site's, whatever the planner said
+# (Francesco 2026-12-13: a trade deal with Vietnam filed under Tecnologia).
+OFF_SECTIONS = (
+    ". When the site's sections are listed: if the article belongs to none of them (a war, a trade deal or "
+    "an election on a site about technology), add \"outside\": true, set section to null and publish to false, "
+    "saying it is outside the site's sections; never file it under the nearest section")
+CHECK_SYSTEM = _check_system(RULES, "article", ", two stories joined") + REPEATS + OFF_SECTIONS
 
 # An article on a theme (evergreen.py) or asked for by the newsroom
 # (requested.py) brings several items together by design: the rule on one
@@ -136,7 +142,7 @@ THEMED_RULES = [r for r in RULES if not r.startswith("joins separate")] + [
     "written as a fact",
 ]
 THEMED_CHECK_SYSTEM = _check_system(THEMED_RULES, "article (a guide or an explainer on a theme, which may bring "
-                                    "several sources together)", "") + REPEATS
+                                    "several sources together)", "") + REPEATS + OFF_SECTIONS
 
 # The evening analysis joins the day's stories by design (evening.py): the
 # rules on one event per article do not apply; what it must not do is make
@@ -250,9 +256,25 @@ def sections_of(cfg: dict) -> list[str]:
 def save(s, site_id: int, values: dict) -> bool:
     """Store the automatic newsroom's settings on the profile in use and on
     the version waiting for approval; False when the site has neither."""
+    from . import rubrics
     from .profile import _set_settings
 
-    return _set_settings(s, site_id, auto=check_settings(values))
+    cfg = check_settings(values)
+    body = rubrics._current(s, site_id)
+    keep = {x.lower() for x in cfg["sections"]}
+    gone = [x for x in settings_of(body).get("sections") or [] if x.lower() not in keep] if body else []
+    if gone:
+        # A rubric the owner takes off the list is gone everywhere (Francesco 2026-12-13: "Mondo non
+        # esiste proprio"): not back as one the newsroom had added under the same name, nor with an
+        # old fixed priority, and the newsroom does not add it again.
+        low = {x.lower() for x in gone}
+        rb = rubrics.state(body)
+        rubrics._store(s, site_id, {
+            **rb, "added": [x for x in rb["added"] if x.get("name", "").lower() not in low],
+            "pinned": {k: v for k, v in rb["pinned"].items() if k.lower() not in low},
+            "weights": {k: v for k, v in rb["weights"].items() if k.lower() not in low},
+            "refused": rb["refused"] + [x for x in gone if x.lower() not in {y.lower() for y in rb["refused"]}]})
+    return _set_settings(s, site_id, auto=cfg)
 
 
 # A recipe site (Francesco, 2026-11-08: "redazia deve leggere che è un sito di
@@ -548,6 +570,25 @@ def section_of(cfg: dict, name: str | None) -> str | None:
     return next((x for x in sections_of(cfg) if x.lower() == name), None) if name else None
 
 
+def off_sections(cfg: dict, basis: dict | None) -> bool:
+    """Whether a proposal is outside the site's sections: the site lists
+    them and the story fits none. Such a story is not for the site, however
+    big (Francesco 2026-12-13: rubrics Tecnologia, IA and Scienza, and the
+    morning went to Ukraine and Kyiv, filed under Mondo or under nothing).
+    Until 0.39.20 it even came first: no section meant no daily limit and a
+    weight of 100%, over the rubrics the owner had set at 50%."""
+    return bool(sections_of(cfg)) and section_of(cfg, (basis or {}).get("section")) is None
+
+
+def sections_rule(body: dict | None) -> list[str]:
+    """For the prompts that plan the articles: with sections, only their
+    news are for the site."""
+    secs = sections_of(settings_of(body))
+    return [f"Only news that belongs to one of these sections of the site: {', '.join(secs)}. A story that fits "
+            "none of them is not for this site, however big or widely told: leave it out, never file it under the "
+            "nearest section."] if secs else []
+
+
 def filed_under(db, tenant_id: str, d, cfg: dict, said: str | None) -> str | None:
     """The section an article of the automatic newsroom goes under: the one
     it was chosen for, which the day's limits and priorities counted, unless
@@ -663,6 +704,13 @@ def choose(s, site_id: int, cfg: dict, now: datetime, n: int, minimum: float | N
             proposals.record_feedback(s, r.tenant_id, "proposal", r.id, "down", AUTO, t(
                 "argomento da evitare: {word}", _language_in(s, r.tenant_id, site_id), word=word), site_id)
             continue
+        if off_sections(cfg, r.basis):
+            if not dry:
+                s.execute(update(m.proposals).where(pr.id == r.id, pr.status == "proposed")
+                          .values(status="rejected", decided_by=AUTO))
+                proposals.record_feedback(s, r.tenant_id, "proposal", r.id, "down", AUTO, t(
+                    "fuori dalle rubriche del sito", _language_in(s, r.tenant_id, site_id)), site_id)
+            continue
         if full(r):
             continue
         terms, title = _angle_terms(r.title, r.angle), title_words(r.title)
@@ -725,6 +773,8 @@ def breaking_news(s, site_id: int, cfg: dict, now: datetime):
             continue
         # Not past a section's limit of the day either (Francesco 2026-12-11: a breaking news
         # on Canada at 6:10, then a second Mondo at 8:03 with Mondo at 25%).
+        if off_sections(cfg, r.basis):
+            continue
         sec = section_of(cfg, (r.basis or {}).get("section"))
         if scap and sec and sections.get(sec, 0) >= section_cap(cfg, sec):
             continue
@@ -945,8 +995,10 @@ def _check_validator(v) -> dict:
              if k in ("title", "subtitle", "seo_title", "seo_description") and isinstance(x, str) and x.strip()}
     cut = [" ".join(str(x).split()) for x in v.get("cut") or [] if isinstance(x, str) and x.strip()][:EVENING_CUT_MAX]
     repeats = " ".join(str(v.get("repeats") or "").split())[:300] if isinstance(v.get("repeats"), str) else ""
-    return {"publish": v["publish"] and not repeats, "problems": problems,
-            "section": str(v.get("section") or "").strip()[:80], "fixes": fixes, "cut": cut, "repeats": repeats}
+    outside = v.get("outside") is True
+    return {"publish": v["publish"] and not repeats and not outside, "problems": problems,
+            "section": "" if outside else str(v.get("section") or "").strip()[:80], "fixes": fixes, "cut": cut,
+            "repeats": repeats, "outside": outside}
 
 
 # The article's sentences the checks or the editor-in-chief find wrong are
@@ -1334,6 +1386,10 @@ def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, transla
         if verdict.get("repeats") and not evening:  # nothing to fix: the site already told it
             return _stop(db, tenant_id, d, [t("la stessa notizia è già uscita: «{title}»", lang,
                                               title=verdict["repeats"])], out, discard=cfg["on_problem"] == "fix")
+        if verdict.get("outside") and not evening and sections_of(cfg):
+            # Nothing to fix: the story is not the site's. Discarded before the cover is paid.
+            return _stop(db, tenant_id, d, [t("fuori dalle rubriche del sito", lang)] + verdict["problems"][:1], out,
+                         discard=cfg["on_problem"] == "fix")
         if not verdict["publish"]:
             fixable += verdict["problems"]
         elif verdict.get("cut"):  # publishable without a few sentences: cut, not written again
@@ -1351,6 +1407,11 @@ def finish(db, tenant_id: str, draft_id: int, core: CoreClient, publish, transla
             with db.tenant(tenant_id) as s:
                 s.execute(update(m.drafts).where(m.drafts.c.id == draft_id).values(
                     seo={**(d.seo or {}), "section": section}))
+        elif not evening and (d.seo or {}).get("section") and not section_of(cfg, d.seo["section"]):
+            # A section the site no longer has (written before the owner changed them) does not go out.
+            with db.tenant(tenant_id) as s:
+                s.execute(update(m.drafts).where(m.drafts.c.id == draft_id).values(
+                    seo={k: v for k, v in d.seo.items() if k != "section"}))
         if verdict.get("fixes") and not fixable:
             with db.tenant(tenant_id) as s:
                 fresh = s.execute(select(m.drafts).where(m.drafts.c.id == draft_id)).first()

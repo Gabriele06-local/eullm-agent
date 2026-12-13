@@ -205,7 +205,7 @@ def _score(c: Candidate, new: float) -> float:
 
 
 def _prompt(profile: dict, cands: list[Candidate], learned: list[str] | None = None) -> str:
-    from .autopilot import priority_lines, sections_of, settings_of
+    from .autopilot import priority_lines, sections_of, sections_rule, settings_of
 
     style = profile.get("style", {})
     lines = [
@@ -215,6 +215,7 @@ def _prompt(profile: dict, cands: list[Candidate], learned: list[str] | None = N
         f"Tone: {style.get('tone') or 'not determined'}",
         f"Subtopics: {', '.join(s['name'] for s in profile.get('subtopics', []))}",
         *([f"Sections of the site: {', '.join(secs)}"] if (secs := sections_of(settings_of(profile))) else []),
+        *sections_rule(profile),
         *priority_lines(profile),
         *(learned or []),
         "News:",
@@ -262,6 +263,9 @@ def fill(db, tenant_id: str, site_id: int, n: int, core: CoreClient | None = Non
         return mine < source_cap(n) and used.get(c.source, 0) + mine < day_cap
 
     # The outlets the day already has go last, so the others get the first places.
+    from .autopilot import sections_of, settings_of
+
+    sections_of_site = sections_of(settings_of(prof.body))
     shown = spread(sorted(cands, key=lambda c: used.get(c.source, 0) >= day_cap), SHOWN)[:SHOWN]
     by_id = {c.item_id: c for c in shown}
     chosen: list[tuple[Candidate, dict, str]] = []
@@ -271,7 +275,12 @@ def fill(db, tenant_id: str, site_id: int, n: int, core: CoreClient | None = Non
                 options, _ = core.chat_json(SYSTEM.format(n=n), _prompt(prof.body, shown, learned + full_line(full) + [
                     f"At most {source_cap(n)} of the {n} from the same outlet: vary where the ideas come from."]),
                                             _options_validator(set(by_id), n))
+            from .autopilot import off_sections, settings_of
+
+            cfg = settings_of(prof.body)
             for o in options:
+                if off_sections(cfg, mix(o, prof.body)):
+                    continue  # a story outside the site's sections is not proposed (autopilot.off_sections)
                 c = by_id[o["citations"][0]]
                 if all(c.topic_id != x.topic_id for x, _, _ in chosen) and room_for(c, chosen):
                     chosen.append((c, o, "model"))
@@ -282,6 +291,9 @@ def fill(db, tenant_id: str, site_id: int, n: int, core: CoreClient | None = Non
             break
         # Without the model a news item far from every subtopic is not proposed:
         # only the model can tell that it still matters to the site's readers.
+        # Nor, when the site lists its sections, without the model that files it under one.
+        if sections_of_site:
+            break
         if c.relevance > 0 and all(c.topic_id != x.topic_id for x, _, _ in chosen) and room_for(c, chosen):
             chosen.append((c, {"title": c.title[:160], "angle": "", "why_now": "", "format": "news",
                                "citations": [c.item_id]}, "formula"))
