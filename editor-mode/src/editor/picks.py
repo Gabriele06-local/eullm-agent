@@ -28,10 +28,10 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from . import models as m
-from . import news_base, usage
+from . import news_base, repo, usage
 from .core_client import CoreClient, CoreError
 from .opportunity import novelty
-from .proposals import COUNTRY, FORMATS, SECTION, _options_validator, full_line, mix
+from .proposals import COUNTRY, FORMATS, READER, SECTION, _options_validator, full_line, mix, reader_of
 from .text import sponsored, tokens
 
 log = logging.getLogger(__name__)
@@ -52,7 +52,8 @@ SYSTEM = (
     "(a security flaw in widely used software, a major model or product release, a new law). Each choice "
     "must be a different story. Write in the site's language. Reply with JSON only: "
     '{{"options": [{{"title": "<headline, max 120 chars>", "angle": "<what the article says, for this site, '
-    '1-3 sentences>", "why_now": "<why it matters to these readers now>", "format": "<one of: '
+    '1-3 sentences>", "why_now": "<why it matters to these readers now>", "reader": "<' + READER + '>", '
+    '"format": "<one of: '
     + ", ".join(FORMATS) + '>", "country": "<' + COUNTRY + '>", "section": "<' + SECTION + '>", '
     '"citations": [<the id of the item; first the main one>]}}]}}. '
     "Cite only ids from the list. Never propose an advertisement: an item whose subject is one company's commercial offer, promotion, discount, tariff or sales deadline, or a sponsored text or press release selling a product."
@@ -141,7 +142,7 @@ def candidates(s, site_id: int, profile: dict, now: datetime) -> list[Candidate]
         # The site's own source, or its follow of the archive's one.
         .outerjoin(f, and_(or_(f.c.id == si.c.source_id, f.c.archive_id == si.c.source_id), f.c.shared.is_not(True),
                            f.c.status == "active", or_(f.c.site_id == site_id, f.c.site_id.is_(None))))
-        .where(si.c.fetched_at >= now - WINDOW, si.c.duplicate_of.is_(None),
+        .where(si.c.fetched_at >= now - WINDOW, si.c.duplicate_of.is_(None), ~repo.blocked(site_id),
                ~cited.where(pc.c.item_id == si.c.id).exists(), ~told.where(p.c.topic_id == ti.c.topic_id).exists())
         .order_by(si.c.fetched_at.desc(), si.c.id).limit(800)
     ).all()
@@ -304,7 +305,7 @@ def fill(db, tenant_id: str, site_id: int, n: int, core: CoreClient | None = Non
             more = s.execute(select(m.topic_items.c.item_id).join(
                 m.source_items, m.source_items.c.id == m.topic_items.c.item_id).where(
                 m.topic_items.c.topic_id == c.topic_id, m.source_items.c.duplicate_of.is_(None),
-                m.topic_items.c.item_id.not_in(o["citations"])).order_by(m.topic_items.c.item_id.desc()).limit(2)).scalars()
+                ~repo.blocked(site_id), m.topic_items.c.item_id.not_in(o["citations"])).order_by(m.topic_items.c.item_id.desc()).limit(2)).scalars()
             cites = list(dict.fromkeys([*o["citations"], *more]))
             pid = s.execute(insert(m.proposals).values(
                 tenant_id=tenant_id, site_id=site_id, topic_id=c.topic_id, profile_id=prof.id, opportunity=c.score,
@@ -312,7 +313,7 @@ def fill(db, tenant_id: str, site_id: int, n: int, core: CoreClient | None = Non
                 generated_by="model" if by == "model" else "heuristic",
                 basis={"kind": "news", "picked_by": by, "score": c.score, "matched": c.matched,
                        "sources": c.sources, "followed": c.followed}
-                | mix(o, prof.body)
+                | mix(o, prof.body) | reader_of(o)
                 | ({"outlets": told.get(c.item_id, 1)} if outlets > 1 else {}),
             ).returning(m.proposals.c.id)).scalar_one()
             s.execute(insert(m.proposal_citations).values(

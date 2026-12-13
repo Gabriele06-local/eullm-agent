@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, literal, or_, select, update
+from sqlalchemy import and_, case, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -139,8 +139,23 @@ def followed_by(site_id: int | None = None):
     cond = [f.c.status == "active", f.c.shared.is_not(True)]
     if site_id is not None:
         cond.append(or_(f.c.site_id == site_id, f.c.site_id.is_(None)))
-    return or_(m.source_items.c.source_id.in_(select(f.c.id).where(*cond)),
-               m.source_items.c.source_id.in_(select(f.c.archive_id).where(*cond, f.c.archive_id.is_not(None))))
+    followed = or_(m.source_items.c.source_id.in_(select(f.c.id).where(*cond)),
+                   m.source_items.c.source_id.in_(select(f.c.archive_id).where(*cond, f.c.archive_id.is_not(None))))
+    return followed if site_id is None else and_(followed, ~blocked(site_id))
+
+
+def blocked(site_id: int):
+    """SQL condition on an item: its source is one a person took away from
+    the site (rejected from a proposal or from Fonti), for this site or for
+    the whole newsroom. Its news never reach the site's proposals nor its
+    articles, also when the shared archive or the news base still read it
+    (a reader of redazia.com, 2026-12-13: "let me remove a source I don't
+    trust")."""
+    b = m.sources.alias("b")
+    cond = [b.c.status == "rejected", b.c.status_set_by.is_not(None), b.c.shared.is_not(True),
+            or_(b.c.site_id == site_id, b.c.site_id.is_(None))]
+    return or_(m.source_items.c.source_id.in_(select(b.c.id).where(*cond)),
+               m.source_items.c.source_id.in_(select(b.c.archive_id).where(*cond, b.c.archive_id.is_not(None))))
 
 
 # Failed reads in a row that suspend an archive source: about a day of

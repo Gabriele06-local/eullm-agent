@@ -3153,5 +3153,12 @@
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Las copias automáticas están apagadas y no hay ningún archivo en el servidor: actívalas en Copia de seguridad.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "La última copia es del {date}: las programadas no se están ejecutando. Mira en Copia de seguridad.",
  "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "No hay ningún archivo de copia en el servidor: las copias programadas no se están ejecutando. Mira en Copia de seguridad.",
- "fuori dalle rubriche del sito": "fuera de las secciones del sitio"
+ "fuori dalle rubriche del sito": "fuera de las secciones del sitio",
+ "Per chi è": "Para quién",
+ "fonte tolta": "fuente quitada",
+ "Toglie {name} da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "Quita {name} de este sitio: sus noticias ya no entran en las propuestas ni en los artículos. La vuelves a poner desde Fuentes.",
+ "Non mi fido di questa fonte": "No me fío de esta fuente",
+ "Ogni proposta mostra da dove viene: se una fonte non ti convince, toglila con un clic.": "Cada propuesta muestra de dónde viene: si una fuente no te convence, quítala con un clic.",
+ "{name} tolta da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "{name} quitada de este sitio: sus noticias ya no entran en las propuestas ni en los artículos. La vuelves a poner desde Fuentes.",
+ "La proposta si reggeva solo su quella fonte ed è stata scartata.": "La propuesta se apoyaba solo en esa fuente y se ha descartado."
 }

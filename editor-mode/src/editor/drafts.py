@@ -1138,6 +1138,13 @@ def write_draft(db, tenant_id: str, proposal_id: int, core: CoreClient, client: 
         else:
             cited, same = event_items(s, cited, prop.title, also=(prop.basis or {}).get("same_event") or ())
         context = context_items(s, cited, same)
+        # Nothing from a source a person took away from the site (repo.blocked): the cited news
+        # stay only when nothing else is left, since the proposal stands on them.
+        si = m.source_items.c
+        kept = set(s.execute(select(si.id).where(si.id.in_(cited + same + context or [0]),
+                                                 ~repo.blocked(prop.site_id))).scalars())
+        cited = [i for i in cited if i in kept] or cited
+        same, context = [i for i in same if i in kept], [i for i in context if i in kept]
         ids = cited + same + context
         # The line in use, not the one the proposal was made under: a proposal lives a day and a half,
         # and one made under a retired version (Francesco 2026-12-13: made at 6:02 under the version

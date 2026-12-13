@@ -49,3 +49,27 @@ def test_the_automatic_newsroom_plans_first_the_news_more_outlets_tell(db, tenan
 def test_news_fewer_outlets_tell_are_still_proposed(db, tenant):
     site_id = setup_site(db, tenant)
     assert picks.fill(db, tenant, site_id, 3, None, now=NOW, outlets=3)  # none told by three: proposed anyway
+
+
+def test_a_source_is_removed_from_the_proposal_page(db, tenant):
+    """Every proposal shows its reader and, next to each news, the click
+    that takes its outlet away from the site."""
+    from sqlalchemy import select
+    from editor import models as m
+
+    site_id = setup_site(db, tenant)
+    [pid] = picks.fill(db, tenant, site_id, 1, None, now=NOW)
+    with db.tenant(tenant) as s:
+        item = s.execute(select(m.proposal_citations.c.item_id).where(m.proposal_citations.c.proposal_id == pid)).scalar()
+        s.execute(text("UPDATE editor.editorial_profiles SET body = :b"),
+                  {"b": json.dumps({**PROFILE, "audience": {"value": "Chi lavora nelle telecomunicazioni"}})})
+    token = auth.create_token(db, tenant, "owner-user", "owner")
+    c = TestClient(create_app(db, core=None))
+    c.post("/login", data={"token": token}, follow_redirects=False)
+    page = c.get("/trends").text
+    assert "Per chi è" in page and "Chi lavora nelle telecomunicazioni" in page
+    assert f"/ui/proposals/{pid}/sources/{item}/drop" in page and "Non mi fido di questa fonte" in page
+    r = c.post(f"/ui/proposals/{pid}/sources/{item}/drop", data={"back": "/trends"})
+    assert r.status_code == 200 and "tolta da questo sito" in r.text
+    assert "fonte tolta" in c.get("/trends").text
+    assert c.post(f"/ui/proposals/{pid}/sources/999999/drop", data={"back": "/trends"}).status_code == 404

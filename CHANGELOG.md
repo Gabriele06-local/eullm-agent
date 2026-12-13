@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.39.22
+
+### Added
+
+- **"Non mi fido di questa fonte" accanto a ogni notizia di una proposta**
+  (un utente di redazia.com, 13 dicembre: "le fonti sono la prova di
+  fiducia; se ogni proposta mostra da dove viene e mi lascia togliere una
+  fonte di cui non mi fido, scrivo la bozza"). Un clic toglie quella fonte
+  dal sito della proposta: diventa una fonte del sito scartata da quella
+  persona (creata se il sito la incontrava solo dall'archivio condiviso o
+  dalla base di notizie), perde affidabilità come con lo scarto "fonte poco
+  affidabile", e le sue notizie non entrano più né nelle proposte (temi,
+  notizie singole, contenuti senza scadenza) né negli articoli (notizie
+  dello stesso fatto e contesto). La notizia resta visibile nella proposta
+  con l'etichetta "fonte tolta"; se la proposta in attesa si reggeva solo su
+  fonti tolte viene scartata con il motivo "fonte poco affidabile". La fonte
+  si rimette da Fonti. Vale anche per le fonti che una persona aveva già
+  scartato in Fonti: prima le loro notizie potevano tornare dalla base comune.
+- **Ogni proposta dice per chi è.** Il pianificatore scrive in una riga il
+  lettore del sito a cui serve l'articolo e cosa ci trova (riga "Per chi è"
+  sotto "Articolo proposto"); per le proposte senza modello, o precedenti a
+  questa versione, si mostra il pubblico del profilo del sito.
+
 ## 0.39.21
 
 ### Fixed

@@ -49,6 +49,11 @@ COUNTRY = (
 )
 _ISO = re.compile(r"^[A-Z]{2}$")
 SECTION = "the one of the site's sections it belongs to, written exactly as listed; empty when none are listed"
+# Who the article is for: one reader of the site's audience, named in the proposal (a reader of
+# redazia.com, 2026-12-13: "I'd want the first proposal to name the reader it's for").
+READER = ("the reader of this site the article is for and what they get out of it, one sentence in the site's "
+          "language, from the site's audience (e.g. 'Who runs a small online shop and wants to know whether the "
+          "new rule applies to them')")
 
 FORMATS = ["news", "analysis", "guide", "tutorial", "review", "comparison", "opinion", "interview", "data",
            "recipe", "menu"]  # recipe: only when the items give a whole recipe (drafts.RECIPE); menu: menus.py
@@ -64,7 +69,8 @@ SYSTEM = (
     "You are the editorial planner of a website. Using ONLY the items listed (each has an id), propose one "
     "original article for the site described. Write in the site's language. Reply with JSON only: "
     '{"title": "<headline, max 120 chars>", "angle": "<the specific angle for this site, 1-3 sentences>", '
-    '"why_now": "<why this matters now, from the items>", "format": "<one of: ' + ", ".join(FORMATS) + '>", '
+    '"why_now": "<why this matters now, from the items>", "reader": "<' + READER + '>", '
+    '"format": "<one of: ' + ", ".join(FORMATS) + '>", '
     '"country": "<' + COUNTRY + '>", "section": "<' + SECTION + '>", '
     '"citations": [<ids of the items the proposal relies on>]}. '
     "Cite at least one id; cite only ids from the list. Never propose an advertisement: a topic whose subject is "
@@ -95,6 +101,7 @@ def _validator(allowed_ids: set[int]):
             "title": title.strip(),
             "angle": str(v.get("angle") or "").strip()[:1000],
             "why_now": str(v.get("why_now") or "").strip()[:1000],
+            "reader": str(v.get("reader") or "").strip()[:300],
             "format": fmt,
             "country": country if _ISO.match(country := str(v.get("country") or "").strip().upper()) else "",
             "section": str(v.get("section") or "").strip()[:80],
@@ -116,7 +123,8 @@ def _items_for(s, topic_id: int, site_id: int | None = None, limit: int = 12):
         # The site's own name and rating of the source, when it follows it.
         .outerjoin(f, and_(or_(f.c.id == si.c.source_id, f.c.archive_id == si.c.source_id),
                            f.c.shared.is_not(True), f.c.site_id == site_id))
-        .where(m.topic_items.c.topic_id == topic_id, si.c.duplicate_of.is_(None))
+        .where(m.topic_items.c.topic_id == topic_id, si.c.duplicate_of.is_(None),
+               *([~repo.blocked(site_id)] if site_id is not None else []))
         .order_by(si.c.published_at.desc().nulls_last(), si.c.id)
         .limit(limit * 2)
     ).all()
@@ -162,6 +170,11 @@ def mix(o: dict, profile: dict) -> dict:
     if sec := section_of(settings_of(profile), o.get("section")):
         out["section"] = sec
     return out
+
+
+def reader_of(o: dict) -> dict:
+    """The reader the model named for a proposal, kept in its basis."""
+    return {"reader": o["reader"]} if o.get("reader") else {}
 
 
 def full_line(full: list[str] | None) -> list[str]:
@@ -259,7 +272,7 @@ def propose(db, tenant_id: str, site_id: int, opportunities: list[Opportunity], 
                 tenant_id=tenant_id, site_id=site_id, topic_id=o.topic_id, profile_id=prof.id,
                 opportunity=o.score, title=value["title"], angle=value["angle"], why_now=value["why_now"],
                 format=value["format"], generated_by=by,
-                basis={"kind": "topic"} | mix(value, prof.body)
+                basis={"kind": "topic"} | mix(value, prof.body) | reader_of(value)
                 | ({"outlets": len({it.source_id for it in items})} if outlets > 1 else {}),
             ).returning(m.proposals.c.id)).scalar_one()
             s.execute(insert(m.proposal_citations).values(
@@ -310,7 +323,8 @@ TITLES_SYSTEM = (
     "in the site's sector. Using ONLY these items, propose {n} different articles the site could write on it: "
     "different angles, not the same headline reworded. Write in the site's language. Reply with JSON only: "
     '{{"options": [{{"title": "<headline, max 120 chars>", "angle": "<what the article says, for this site, '
-    '1-3 sentences>", "why_now": "<why this matters now, from the items>", "format": "<one of: '
+    '1-3 sentences>", "why_now": "<why this matters now, from the items>", "reader": "<' + READER + '>", '
+    '"format": "<one of: '
     + ", ".join(FORMATS) + '>", "country": "<' + COUNTRY + '>", "section": "<' + SECTION + '>", '
     '"citations": [<ids of the items it relies on>]}}]}}. '
     "Cite at least one id in each option; cite only ids from the list."
@@ -370,7 +384,7 @@ def propose_titles(db, tenant_id: str, site_id: int, topic_id: int, core: CoreCl
             pid = s.execute(insert(m.proposals).values(
                 tenant_id=tenant_id, site_id=site_id, topic_id=topic_id, profile_id=prof.id,
                 opportunity=score or 0.0, title=o["title"], angle=o["angle"], why_now=o["why_now"],
-                format=o["format"], generated_by=by,
+                format=o["format"], generated_by=by, basis=reader_of(o) or None,
             ).returning(m.proposals.c.id)).scalar_one()
             s.execute(insert(m.proposal_citations).values(
                 [{"tenant_id": tenant_id, "proposal_id": pid, "item_id": i} for i in o["citations"]]))
@@ -407,6 +421,47 @@ def _distrust_sources(s, proposal_id: int, site_id: int) -> None:
         evidence = {**(evidence or {}), "distrusted": (evidence or {}).get("distrusted", 0) + 1}
         s.execute(update(m.sources).where(src.id == sid).values(
             evidence=evidence, score=round(max(0.0, (0.5 if score is None else score) - SOURCE_PENALTY), 3)))
+
+
+def drop_source(db, tenant_id: str, proposal_id: int, item_id: int, by: str) -> dict | None:
+    """A person no longer trusts the outlet of one of the news a proposal
+    cites: the outlet is taken away from the proposal's site (a site source
+    rejected by that person, created when the site only met the outlet
+    through the shared archive or the news base), so its news no longer
+    reach the site's proposals nor its articles (repo.blocked). A proposal
+    still waiting that rested only on that outlet is discarded with the
+    reason "fonte poco affidabile". Returns the outlet's name and whether
+    the proposal was discarded; None when the item is not one it cites."""
+    si, src = m.source_items.c, m.sources.c
+    with db.tenant(tenant_id) as s:
+        prop = s.execute(select(m.proposals.c.site_id, m.proposals.c.status).where(
+            m.proposals.c.id == proposal_id)).first()
+        row = s.execute(select(src.id, src.kind, src.name, src.url, src.config, src.site_id, src.shared)
+                        .join(m.source_items, si.source_id == src.id)
+                        .join(m.proposal_citations, m.proposal_citations.c.item_id == si.id)
+                        .where(si.id == item_id, m.proposal_citations.c.proposal_id == proposal_id)).first()
+        if prop is None or row is None:
+            return None
+        if not row.shared and row.site_id == prop.site_id:
+            own_id = row.id
+        else:
+            own_id = repo.upsert_source(s, tenant_id, kind=row.kind, name=row.name, url=row.url,
+                                        config=row.config or {}, site_id=prop.site_id, status="rejected")
+        evidence, score = s.execute(select(src.evidence, src.score).where(src.id == own_id)).first()
+        s.execute(update(m.sources).where(src.id == own_id).values(
+            evidence={**(evidence or {}), "distrusted": (evidence or {}).get("distrusted", 0) + 1},
+            score=round(max(0.0, (0.5 if score is None else score) - SOURCE_PENALTY), 3)))
+        repo.set_source_status(s, own_id, "rejected", f"not trusted by {by}", by=by)
+        left = s.execute(select(func.count()).select_from(m.proposal_citations)
+                         .join(m.source_items, si.id == m.proposal_citations.c.item_id)
+                         .where(m.proposal_citations.c.proposal_id == proposal_id,
+                                ~repo.blocked(prop.site_id))).scalar() or 0
+        withdrawn = prop.status == "proposed" and not left
+        if withdrawn:
+            s.execute(update(m.proposals).where(m.proposals.c.id == proposal_id).values(
+                status="rejected", decided_by=by))
+            record_feedback(s, tenant_id, "proposal", proposal_id, "unreliable_source", by, None, prop.site_id)
+    return {"name": row.name, "withdrawn": withdrawn}
 
 
 def record_feedback(s, tenant_id: str, target: str, target_id: int, verdict: str, by: str,

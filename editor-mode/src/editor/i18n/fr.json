@@ -3153,5 +3153,12 @@
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Les sauvegardes automatiques sont désactivées et il n'y a aucune archive sur le serveur : active-les dans Sauvegarde.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "La dernière sauvegarde date du {date} : les sauvegardes programmées ne tournent pas. Regarde dans Sauvegarde.",
  "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "Il n'y a aucune archive de sauvegarde sur le serveur : les sauvegardes programmées ne tournent pas. Regarde dans Sauvegarde.",
- "fuori dalle rubriche del sito": "hors des rubriques du site"
+ "fuori dalle rubriche del sito": "hors des rubriques du site",
+ "Per chi è": "Pour qui",
+ "fonte tolta": "source retirée",
+ "Toglie {name} da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "Retire {name} de ce site : ses actualités n'entrent plus dans les propositions ni dans les articles. Vous la remettez depuis Sources.",
+ "Non mi fido di questa fonte": "Je ne fais pas confiance à cette source",
+ "Ogni proposta mostra da dove viene: se una fonte non ti convince, toglila con un clic.": "Chaque proposition montre d'où elle vient : si une source ne vous convainc pas, retirez-la d'un clic.",
+ "{name} tolta da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "{name} retirée de ce site : ses actualités n'entrent plus dans les propositions ni dans les articles. Vous la remettez depuis Sources.",
+ "La proposta si reggeva solo su quella fonte ed è stata scartata.": "La proposition ne reposait que sur cette source et a été écartée."
 }

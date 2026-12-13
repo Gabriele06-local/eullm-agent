@@ -5,11 +5,17 @@
 <dl class="prop">
   <dt>{{ _('Articolo proposto') }}{% if d.format %} · {{ d.format }}{% endif %}</dt>
   <dd>{{ d.article }}</dd>
+  {% if d.reader %}
+  <dt>{{ _('Per chi è') }}</dt>
+  <dd>{{ d.reader }}</dd>
+  {% endif %}
   {% if d.news %}
   <dt>{% if d.themed %}{{ _('Si scrive da queste fonti') }}{% else %}{{ _('Nasce da questa notizia') if d.news|length == 1 else _('Nasce da queste notizie') }}{% endif %}</dt>
   <dd><ul>
-    {% for n in d.news %}<li><a href="{{ n.url }}" target="_blank" rel="noopener">{{ n.title }}</a> <span class="hint">{{ n.source }} · {{ when(n.published_at, 'date') }}</span></li>{% endfor %}
-  </ul></dd>
+    {% for n in d.news %}<li><a href="{{ n.url }}" target="_blank" rel="noopener">{{ n.title }}</a> <span class="hint">{{ n.source }} · {{ when(n.published_at, 'date') }}</span>
+      {%- if n.item_id in d.dropped %} <span class="chip">{{ _('fonte tolta') }}</span>
+      {%- elif caller.can('editor') %} <form class="inline" method="post" action="/ui/proposals/{{ p.id }}/sources/{{ n.item_id }}/drop"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="link" type="submit" title="{{ _('Toglie {name} da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.', name=n.source) }}">{{ _('Non mi fido di questa fonte') }}</button></form>{% endif %}</li>{% endfor %}
+  </ul>{% if caller.can('editor') %}<span class="hint">{{ _('Ogni proposta mostra da dove viene: se una fonte non ti convince, toglila con un clic.') }}</span>{% endif %}</dd>
   {% endif %}
   {% if d.why %}
   <dt>{{ _('Perché per il tuo sito') }}</dt>
