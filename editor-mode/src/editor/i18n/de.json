@@ -3153,5 +3153,12 @@
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Automatische Sicherungen sind aus und auf dem Server liegt kein Archiv: schalte sie unter Backup ein.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "Die letzte Sicherung ist vom {date}: die geplanten laufen nicht. Sieh unter Backup nach.",
  "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "Auf dem Server liegt kein Sicherungsarchiv: die geplanten Sicherungen laufen nicht. Sieh unter Backup nach.",
- "fuori dalle rubriche del sito": "außerhalb der Rubriken der Website"
+ "fuori dalle rubriche del sito": "außerhalb der Rubriken der Website",
+ "Per chi è": "Für wen",
+ "fonte tolta": "Quelle entfernt",
+ "Toglie {name} da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "Entfernt {name} von dieser Website: Ihre Meldungen fließen nicht mehr in Vorschläge oder Artikel ein. Unter Quellen können Sie sie wieder aktivieren.",
+ "Non mi fido di questa fonte": "Dieser Quelle traue ich nicht",
+ "Ogni proposta mostra da dove viene: se una fonte non ti convince, toglila con un clic.": "Jeder Vorschlag zeigt, woher er stammt: Überzeugt Sie eine Quelle nicht, entfernen Sie sie mit einem Klick.",
+ "{name} tolta da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "{name} wurde von dieser Website entfernt: Ihre Meldungen fließen nicht mehr in Vorschläge oder Artikel ein. Unter Quellen können Sie sie wieder aktivieren.",
+ "La proposta si reggeva solo su quella fonte ed è stata scartata.": "Der Vorschlag stützte sich nur auf diese Quelle und wurde verworfen."
 }

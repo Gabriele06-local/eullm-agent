@@ -36,6 +36,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from . import models as m, usage
 from .core_client import CoreClient, CoreError
+from .proposals import READER
 from .text import tokens
 
 log = logging.getLogger(__name__)
@@ -225,6 +226,7 @@ SYSTEM = (
     "site described, bringing several items together. Write in the site's language. Reply with JSON only: "
     '{"title": "<headline, max 120 chars, no date and no \'today\'>", "angle": "<what the article explains and '
     'for whom, 1-3 sentences>", "why_now": "<why this theme is worth an article on this site, 1 sentence>", '
+    '"reader": "<' + READER + '>", '
     '"format": "<one of: guide, tutorial, comparison, analysis, data, review, recipe (only when an item gives a '
     'whole recipe: its ingredients and its steps; on a site of recipes, its own recipe on the theme), menu (only on '
     'a site of recipes, for a holiday or an occasion: a whole menu of several courses)>", '
@@ -352,7 +354,7 @@ def plan(db, tenant_id: str, site_id: int, core: CoreClient | None, limit: int, 
          full: list[str] | None = None) -> list[int]:
     """Up to `limit` evergreen proposals for the site; their ids."""
     from .autopilot import recipe_site, settings_of
-    from .proposals import full_line, lessons, mix
+    from .proposals import full_line, lessons, mix, reader_of
 
     now = now or datetime.now(UTC)
     if limit <= 0:
@@ -398,7 +400,8 @@ def plan(db, tenant_id: str, site_id: int, core: CoreClient | None, limit: int, 
                 tenant_id=tenant_id, site_id=site_id, topic_id=topic, profile_id=prof.id,
                 opportunity=th.opportunity, title=value["title"], angle=value["angle"], why_now=value["why_now"],
                 format=value["format"], generated_by=by,
-                basis={"kind": KIND, "reason": th.reason, "theme": th.label, **th.facts} | mix(value, body),
+                basis={"kind": KIND, "reason": th.reason, "theme": th.label, **th.facts} | mix(value, body)
+                | reader_of(value),
             ).returning(m.proposals.c.id)).scalar_one()
             s.execute(insert(m.proposal_citations).values(
                 [{"tenant_id": tenant_id, "proposal_id": pid, "item_id": i} for i in value["citations"]]))

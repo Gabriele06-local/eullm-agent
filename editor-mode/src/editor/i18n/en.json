@@ -3153,5 +3153,12 @@
  "I backup automatici sono spenti e sul server non c'è nessun archivio: accendili in Backup.": "Automatic backups are off and there is no archive on the server: turn them on in Backup.",
  "L'ultimo backup è del {date}: quelli programmati non stanno girando. Guarda in Backup.": "The last backup is from {date}: the scheduled ones are not running. Look in Backup.",
  "Sul server non c'è nessun archivio di backup: quelli programmati non stanno girando. Guarda in Backup.": "There is no backup archive on the server: the scheduled backups are not running. Look in Backup.",
- "fuori dalle rubriche del sito": "outside the site's sections"
+ "fuori dalle rubriche del sito": "outside the site's sections",
+ "Per chi è": "Who it is for",
+ "fonte tolta": "source removed",
+ "Toglie {name} da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "Removes {name} from this site: its news no longer go into proposals or articles. You can put it back from Sources.",
+ "Non mi fido di questa fonte": "I don't trust this source",
+ "Ogni proposta mostra da dove viene: se una fonte non ti convince, toglila con un clic.": "Every proposal shows where it comes from: if a source doesn't convince you, remove it with one click.",
+ "{name} tolta da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. La rimetti da Fonti.": "{name} removed from this site: its news no longer go into proposals or articles. You can put it back from Sources.",
+ "La proposta si reggeva solo su quella fonte ed è stata scartata.": "The proposal rested only on that source and has been discarded."
 }

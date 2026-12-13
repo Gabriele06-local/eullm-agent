@@ -238,7 +238,7 @@ wheels = [
 
 [[package]]
 name = "eullm-editor-mode"
-version = "0.39.21"
+version = "0.39.22"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

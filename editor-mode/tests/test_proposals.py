@@ -291,3 +291,60 @@ def test_a_discard_reason_teaches_the_next_proposals(db, tenant):
     assert "complete them" in _post_lines([{**posts[0], "score": 0.3}])[0]
     links = merge_links(posts, [{"title": "x", "url": "https://blog.example/bari"}, {"title": "y", "url": "https://blog.example/y"}])
     assert [x["url"] for x in links].count("https://blog.example/bari") == 1
+
+
+def test_a_source_not_trusted_leaves_the_site_from_the_proposal(db, tenant):
+    """"Non mi fido di questa fonte" on one news of a proposal: the outlet is
+    rejected for the site, its news reach neither the next proposals nor the
+    articles, and a waiting proposal that rested only on it is discarded."""
+    site_id = setup_site(db, tenant)
+    [pid] = _one_proposal(db, tenant, site_id)
+    with db.tenant(tenant) as s:
+        cited = s.execute(select(m.source_items.c.id, m.source_items.c.source_id, m.sources.c.name)
+                          .join(m.proposal_citations, m.proposal_citations.c.item_id == m.source_items.c.id)
+                          .join(m.sources, m.sources.c.id == m.source_items.c.source_id)
+                          .where(m.proposal_citations.c.proposal_id == pid).order_by(m.source_items.c.id)).all()
+    assert len({c.source_id for c in cited}) == 2
+    first, second = cited[0], next(c for c in cited if c.source_id != cited[0].source_id)
+    assert props.drop_source(db, tenant, pid, 999999, "francesco") is None
+    got = props.drop_source(db, tenant, pid, first.id, "francesco")
+    assert got == {"name": first.name, "withdrawn": False}
+    with db.tenant(tenant) as s:
+        src = m.sources.c
+        status, by, ev = s.execute(select(src.status, src.status_set_by, src.evidence).where(
+            src.site_id == site_id, src.shared.is_not(True),
+            (src.id == first.source_id) | (src.archive_id == first.source_id))).first()
+        assert status == "rejected" and by == "francesco" and ev["distrusted"] == 1
+        blocked = set(s.execute(select(m.source_items.c.id).where(repo.blocked(site_id))).scalars())
+        assert first.id in blocked and second.id not in blocked
+        # Its news no longer come with the topic, nor among the single news to pick.
+        topic = s.execute(select(m.topic_items.c.topic_id).where(m.topic_items.c.item_id == first.id)).scalar()
+        assert all(it.source_id != first.source_id for it in props._items_for(s, topic, site_id))
+        assert all(c.source != first.name for c in picks.candidates(s, site_id, PROFILE, NOW))
+        assert s.execute(select(m.proposals.c.status).where(m.proposals.c.id == pid)).scalar() == "proposed"
+    # The other outlet too: nothing is left to stand on, the proposal goes.
+    assert props.drop_source(db, tenant, pid, second.id, "francesco")["withdrawn"] is True
+    with db.tenant(tenant) as s:
+        assert s.execute(select(m.proposals.c.status).where(m.proposals.c.id == pid)).scalar() == "rejected"
+        assert s.execute(select(m.feedback.c.verdict).where(m.feedback.c.target_id == pid)).scalar() == "unreliable_source"
+
+
+def test_the_proposal_names_its_reader(db, tenant):
+    site_id = setup_site(db, tenant)
+
+    def answer(request):
+        prompt = json.loads(request.content)
+        assert '"reader"' in prompt["messages"][0]["content"]
+        ids = [int(line[1:line.index("]")]) for line in prompt["messages"][1]["content"].splitlines() if line.startswith("[")]
+        return httpx.Response(200, json={"content": json.dumps({
+            "title": "Bari cablata in fibra: cosa cambia", "angle": "Guida", "why_now": "Lavori chiusi",
+            "reader": "Chi abita a Bari e aspetta la fibra a casa", "format": "guide", "citations": ids[:2]}),
+            "tool_calls": [], "usage": {"input_tokens": 1, "output_tokens": 1}, "cost": 0.0})
+
+    with respx.mock() as router:
+        router.post("http://core.test/v1/llm/chat").mock(side_effect=answer)
+        [pid] = props.propose(db, tenant, site_id, opp.score_site(db, tenant, site_id), CoreClient("http://core.test", "tok"))
+    with db.tenant(tenant) as s:
+        basis = s.execute(select(m.proposals.c.basis).where(m.proposals.c.id == pid)).scalar()
+    assert basis["reader"] == "Chi abita a Bari e aspetta la fibra a casa"
+    assert props.reader_of({"reader": ""}) == {}

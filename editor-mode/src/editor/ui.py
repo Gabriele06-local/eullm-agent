@@ -658,10 +658,19 @@ def register(app, ctx) -> None:
         si, pc, o = m.source_items, m.proposal_citations, m.opportunity_scores
         news: dict[int, list] = {}
         for n in s.execute(
-                select(pc.c.proposal_id, si.c.title, si.c.url, si.c.published_at, m.sources.c.name.label("source"))
+                select(pc.c.proposal_id, si.c.id.label("item_id"), si.c.title, si.c.url, si.c.published_at,
+                       m.sources.c.name.label("source"))
                 .join(si, si.c.id == pc.c.item_id).join(m.sources, m.sources.c.id == si.c.source_id)
                 .where(pc.c.proposal_id.in_(ids)).order_by(si.c.published_at.desc().nulls_last())).all():
             news.setdefault(n.proposal_id, []).append(n)
+        # The news of an outlet a person took away from the site (repo.blocked): marked, not hidden.
+        site_ids = {r.site_id for r in rows}
+        dropped = {(sid, i) for sid in site_ids for i in s.execute(select(si.c.id).where(
+            si.c.id.in_([n.item_id for v in news.values() for n in v] or [0]), repo.blocked(sid))).scalars()}
+        # Who each proposal is for: the reader the planner named, else the site's audience.
+        pr = m.editorial_profiles.c
+        audience = {r.site_id: ((r.body or {}).get("audience") or {}).get("value") or "" for r in s.execute(
+            select(pr.site_id, pr.body).where(pr.site_id.in_(site_ids), pr.status == "approved")).all()}
         # What every row needs, read once for all of them: a query per
         # proposal, and the site's articles read again for each one, made
         # Trend e piano take 20 seconds with hundreds of proposals (2026-12-05).
@@ -750,6 +759,8 @@ def register(app, ctx) -> None:
         for r in rows:  # every outlet a proposal draws on, not only the newest news
             if r.id in out:
                 out[r.id]["outlets"] = list(dict.fromkeys(n.source for n in news.get(r.id, [])))[:3]
+                out[r.id]["reader"] = (r.basis or {}).get("reader") or audience.get(r.site_id) or ""
+                out[r.id]["dropped"] = {n.item_id for n in news.get(r.id, []) if (r.site_id, n.item_id) in dropped}
         return out
 
     def themed_details(r, basis: dict, cited: list, model: bool) -> dict:
@@ -2116,6 +2127,19 @@ def register(app, ctx) -> None:
                 "unreliable_source": t("Proposta scartata: le fonti che citava valgono meno per questo sito."),
             }[reason])
         return done(safe_path(back, "/trends"), t("Proposta accettata.") if accept == "1" else t("Proposta scartata."))
+
+    @app.post("/ui/proposals/{proposal_id}/sources/{item_id}/drop")
+    def ui_drop_source(proposal_id: int, item_id: int, back: str = Form("/trends"),
+                       c: auth.Caller = Depends(ctx.need("editor"))):
+        """"Non mi fido di questa fonte", next to one of the news a proposal cites."""
+        got = props.drop_source(db, c.tenant_id, proposal_id, item_id, c.name)
+        if got is None:
+            raise HTTPException(404, "news not cited by this proposal")
+        notice = t("{name} tolta da questo sito: le sue notizie non entrano più nelle proposte né negli articoli. "
+                   "La rimetti da Fonti.", name=got["name"])
+        if got["withdrawn"]:
+            notice += " " + t("La proposta si reggeva solo su quella fonte ed è stata scartata.")
+        return done(safe_path(back, "/trends"), notice)
 
     @app.post("/ui/proposals/{proposal_id}/draft")
     def ui_draft(proposal_id: int, c: auth.Caller = Depends(ctx.need("editor"))):
