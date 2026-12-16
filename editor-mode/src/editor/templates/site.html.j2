@@ -188,6 +188,51 @@
 </section>
 {% endif %}
 
+{% set ln = numbers.line %}
+{% if ln %}
+<section class="card pad" aria-labelledby="h-line">
+  <h2 id="h-line">{{ _('Linea editoriale e parere della redazione') }}</h2>
+  <p class="hint">{{ _("La linea editoriale dice ai lettori come la redazione guarda le notizie e a cosa tiene. Il direttore AI la usa per il suo parere e per il Punto della Sera; ogni lunedì può farla evolvere dalle posizioni prese in settimana e dice perché. Sui siti collegati con GitHub che hanno il file della linea, esce sul sito con ogni articolo.") }}</p>
+  <form method="post" action="/ui/sites/{{ site.id }}/line">
+    <label class="field">{{ _('Linea editoriale') }}<textarea name="text" rows="6" maxlength="{{ ln.max }}" placeholder="{{ _('Lasciala vuota e chiedi al direttore AI di scriverla dal contesto e dalle direttive.') }}">{{ ln.text }}</textarea></label>
+    {% if ln.at %}<p class="hint">{{ _("Scritta dal direttore AI il {date}.", date=ln.at[:10]) if ln.by == 'direttore AI' else _("Scritta da te il {date}.", date=ln.at[:10]) }}{% if ln.translated %} {{ _('Tradotta in: {languages}.', languages=ln.translated|join(', ')) }}{% endif %}</p>{% endif %}
+    <label class="row" style="gap: 6px; align-items: center;"><input type="checkbox" name="evolve" value="1" {% if ln.evolve %}checked{% endif %}> {{ _('Il direttore AI può farla evolvere, una volta a settimana, dicendo perché') }}</label>
+    <label class="row" style="gap: 6px; align-items: center;"><input type="checkbox" name="opinions" value="1" {% if ln.opinions %}checked{% endif %}> {{ _('«{heading}» in fondo alle notizie che lo meritano, separato dai fatti', heading=ln.heading) }}</label>
+    <label class="field">{{ _('Al massimo al giorno') }}<select name="per_day">{% for k in range(1, ln.per_day_max + 1) %}<option value="{{ k }}" {% if ln.per_day == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
+    <p class="hint">{{ _("Sceglie la redazione su quali notizie dire la sua: solo dove, per la sua linea, ha un punto suo, mai su incidenti, cronaca nera, morti o sport. Ogni frase del parere si regge sui fatti delle fonti e non ne aggiunge; il caporedattore AI lo rilegge contro la linea e le posizioni prese.") }}</p>
+    {% if not ln.auto %}<p class="hint">{{ _('Il parere e l\'evoluzione della linea partono con la redazione automatica accesa.') }}</p>{% endif %}
+    <div class="row">
+      <button class="btn pri" type="submit" name="action" value="save">{{ _('Salva') }}</button>
+      <button class="btn" type="submit" name="action" value="review">{{ _('Chiedi al direttore AI di scriverla') if not ln.text else _('Chiedi al direttore AI di rileggerla ora') }}</button>
+    </div>
+  </form>
+  {% if ln.last %}
+  <p class="hint">{{ _('Ultimo cambio, {date}:', date=ln.last.at[:10]) }} {% if ln.last.by == 'direttore AI' %}{{ _('il direttore AI') }}{% if ln.last.why %}: «{{ ln.last.why }}»{% endif %}{% else %}{{ _('tu') }}{% endif %}.</p>
+  <form class="inline" method="post" action="/ui/sites/{{ site.id }}/line"><button class="btn" type="submit" name="action" value="undo">{{ _('Annulla l\'ultimo cambio') }}</button></form>
+  {% endif %}
+  <h3>{{ _('Posizioni prese') }}</h3>
+  {% if ln.positions %}
+  <p class="hint">{{ _('Le posizioni che la redazione ha preso nei suoi pareri e nel Punto della Sera: le ricorda quando torna su un tema, e quando cambia idea lo scrive. Togline una e non la tiene più.') }}</p>
+  <table class="tbl" style="margin: 8px 0;">
+    <thead><tr><th>{{ _('Data') }}</th><th>{{ _('Tema') }}</th><th>{{ _('Posizione') }}</th><th>{{ _('Articolo') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for p in ln.positions %}
+      <tr>
+        <td>{{ (p.at or '')[:10] }}</td>
+        <td>{{ p.subject }}{% if p.status == 'changed' %} <span class="chip">{{ _('cambiata') }}</span>{% endif %}</td>
+        <td>{{ p.stance }}</td>
+        <td>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}</td>
+        <td><form class="inline" method="post" action="/ui/sites/{{ site.id }}/line"><input type="hidden" name="position" value="{{ p.id }}"><button class="btn" type="submit" name="action" value="forget">{{ _('Togli') }}</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">{{ _('Ancora nessuna: arrivano con il primo parere della redazione o il primo Punto della Sera.') }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if n.per_day is not none %}
 <section class="card pad" aria-labelledby="h-write">
   <h2 id="h-write">{{ _('Come scrive il sito') }}</h2>

@@ -121,6 +121,7 @@ class Article:
     seo: dict = field(default_factory=dict)  # the model's search fields, see seo.parse
     recipe: dict | None = None  # a recipe's headings, servings and times (RECIPE): its lines are claims
     menu: list[dict] | None = None  # a whole menu's courses (menus.py): not claims, links to recipes
+    opinion: dict | None = None  # the newsroom's view (line.py): the positions it takes
 
     @property
     def flags(self) -> list[dict]:
@@ -1203,6 +1204,13 @@ def write_draft(db, tenant_id: str, proposal_id: int, core: CoreClient, client: 
     if need:
         prompt += (f"\n\nCite items of at least {need} different outlets (the name in brackets after each item's "
                    "title), each for what it adds about the event.")
+    # The newsroom decided to give its view on this story (line.wanted): asked from the first
+    # writing and from a writing again, apart from the facts.
+    from . import line
+
+    point = line.asked(prop) if line.opinions_on(profile) and not menu else None
+    if point:
+        prompt += "\n\n" + "\n".join(line.writer_lines(profile, prop.title, point))
     if notes:  # a version written again: what was wrong with the last one
         prompt += (f"\n\nA previous version of this article was refused. Write it again and fix this: {notes}. "
                    + ("Keep to the theme of the title" if is_evergreen(prop.basis) else "Keep to the one event of the title")
@@ -1218,8 +1226,10 @@ def write_draft(db, tenant_id: str, proposal_id: int, core: CoreClient, client: 
             res = core.chat(messages)
         try:
             value = extract_json(res.content)
-            article = check(parse_article(value, allowed, profile.get("language"),
-                                          own=own_recipe(profile, prop), brief=menu), sources)
+            article = parse_article(value, allowed, profile.get("language"), own=own_recipe(profile, prop), brief=menu)
+            if point:
+                article = line.attach(article, value, allowed, profile)
+            article = check(article, sources)
             if own_recipe(profile, prop) and (copy := copied_title(article.title, [x.title for x in sources.values()])):
                 raise ValueError(f"the title copies the headline «{copy}»: keep the dish's traditional name as it is "
                                  "and write the rest of the title in the site's own words")
@@ -1268,7 +1278,8 @@ def write_draft(db, tenant_id: str, proposal_id: int, core: CoreClient, client: 
             # went to WordPress without a category (wp.aitoday.it, 2026-11-05).
             seo={**sd.as_dict(), **({"section": section} if section else {}),
                  **({"recipe": article.recipe} if article.recipe else {}),
-                 **({"menu": article.menu} if article.menu else {})},
+                 **({"menu": article.menu} if article.menu else {}),
+                 **({"opinion": article.opinion} if article.opinion else {})},
         ).returning(m.drafts.c.id)).scalar_one()
         if over:  # beyond the plan's articles of the month: paid with credits
             credits.spend(s, "article", f"draft:{did}")
@@ -1299,6 +1310,10 @@ def decide(db, tenant_id: str, draft_id: int, approve: bool, by: str) -> bool:
             return False
         s.execute(update(m.drafts).where(m.drafts.c.id == draft_id).values(
             status="approved" if approve else "rejected", decided_by=by, decided_at=datetime.now(UTC)))
+        if approve:  # its view's positions become the newsroom's (line.py)
+            from . import line
+
+            line.remember(s, s.execute(select(m.drafts).where(m.drafts.c.id == draft_id)).first())
     return True
 
 
