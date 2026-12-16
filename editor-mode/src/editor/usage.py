@@ -51,12 +51,13 @@ PURPOSES = {
     "auto_fix": N_("Correzione degli articoli scartati (modello più forte)"),
     "evening": N_("Punto della Sera"),
     "precheck": N_("Controllo prima di scrivere"),
+    "opinion": N_("Linea editoriale e parere della redazione"),
 }
 
 # Steps whose model the console can choose (images use their own service).
 ROUTABLE = ("site_profile", "profile", "source_discovery", "topic_label", "proposal", "draft", "translate",
-            "editor_check", "auto_fix", "primary_source", "evening", "precheck", "video_ideas",
-            "social_match")
+            "editor_check", "auto_fix", "primary_source", "evening", "precheck", "opinion",
+            "video_ideas", "social_match")
 ROUTES_TTL = 60.0
 _routes_cache: dict = {"db": None, "at": 0.0, "routes": {}}
 

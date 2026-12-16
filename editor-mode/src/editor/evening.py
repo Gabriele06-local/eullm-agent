@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from . import drafts, models as m, quotas, repo, seo, style, usage
+from . import drafts, line, models as m, quotas, repo, seo, style, usage
 from .core_client import CoreError, extract_json
 from .i18n import N_
 from .progress import step
@@ -239,6 +239,13 @@ SYSTEM = (
     '"seo": {"keyphrase": "<2-4 words>", "title": "<search title, max 60 chars>", '
     '"description": "<meta description, 120-155 chars>", "slug": "<url-words-with-hyphens>"}}'
 )
+# The newsroom's own thinking (line.py): when it has a line or positions, the director's reading
+# follows them, and leaves the positions it takes.
+LINE = (
+    "The newsroom's editorial line and the positions it has taken are given: your reading follows the line and "
+    "agrees with the positions; when today's facts make the newsroom change its mind on one, say so plainly in "
+    "the text (\"we wrote that ...; today we think ...\"). Add to the JSON the positions this analysis takes, "
+    "at most three, only where it takes a clear stance: " + line.POSITIONS_FORMAT + ".")
 
 
 def named(title: str, piece: str) -> str:
@@ -296,6 +303,8 @@ def _prompt(profile: dict, piece: str, day: str, sources: dict, sections: dict, 
         f"Tone of the site: {style_.get('tone') or 'not determined'}",
         f"Piece: {piece}, {day}",
         *brief_lines(profile),
+        *(line.line_lines(profile, " ".join(src.title for src in sources.values()))),
+        *([LINE] if line.opinions_on(profile) else []),
         "Today's articles:",
     ]
     for src in sources.values():
@@ -357,7 +366,11 @@ def write(db, tenant_id: str, site_id: int, core, now: datetime, tz: str = "UTC"
         with usage.tagged(db, tenant_id, "evening", site_id=site_id, ref=f"proposal:{proposal_id}"):
             res = core.chat(messages)
         try:
-            article = drafts.check(drafts.parse_article(extract_json(res.content), set(sources)), sources)
+            value = extract_json(res.content)
+            article = drafts.check(drafts.parse_article(value, set(sources)), sources)
+            if line.opinions_on(profile) and isinstance(value, dict):
+                taken = line.parse_positions(value.get("positions"), {int(p["id"]) for p in line.active(profile)})
+                article.opinion = {"evening": True, "positions": taken} if taken else None
         except ValueError as e:
             problem = str(e)
         else:
@@ -384,7 +397,8 @@ def write(db, tenant_id: str, site_id: int, core, now: datetime, tz: str = "UTC"
             tenant_id=tenant_id, proposal_id=proposal_id, site_id=site_id, version=version, title=article.title,
             subtitle=article.subtitle, body_md=body, language=profile.get("language"),
             status="needs_review" if article.flags else "draft", flags=article.flags, generated_by="model",
-            seo={**sd.as_dict(), "section": section_of(cfg, lang)},
+            seo={**sd.as_dict(), "section": section_of(cfg, lang),
+                 **({"opinion": article.opinion} if article.opinion else {})},
         ).returning(m.drafts.c.id)).scalar_one()
         for n, c in enumerate(article.claims):
             cid = s.execute(insert(m.draft_claims).values(

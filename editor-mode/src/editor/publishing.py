@@ -29,6 +29,7 @@ import json
 import os
 import re
 import socket
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -40,6 +41,13 @@ from sqlalchemy.dialects.postgresql import insert
 from . import drafts, images, models as m
 from . import quotas, seo
 from .markdown import to_html
+
+# The site's editorial line (line.public) while one of its articles is being
+# committed: written to the line file of the repository, when it keeps one.
+LINE_DOC: ContextVar[dict | None] = ContextVar("line_doc", default=None)
+# Where a site built from the Redazia template keeps it; only a file already
+# there is written, so a repository that does not show the line is untouched.
+LINE_FILES = ("src/data/redazia-line.json", "public/redazia-line.json", "data/redazia-line.json")
 
 log = logging.getLogger(__name__)
 
@@ -350,6 +358,19 @@ def cover_changed(image, pub) -> bool:
     return sent is None or made is None or made > sent
 
 
+def _line_doc(s, target, mode: str) -> dict | None:
+    """The site's editorial line, for an article committed to its repository."""
+    if target is None or target.kind != "github" or not target.site_id or mode != "publish":
+        return None
+    from . import line
+
+    try:
+        return line.public(s, target.site_id)
+    except Exception:  # noqa: BLE001 - the article goes out without it
+        log.exception("editorial line of site %s not read", target.site_id)
+        return None
+
+
 def build_payload(s, d) -> dict:
     """What a site receives for a draft: text, HTML and search fields."""
     body = d.body_md
@@ -515,6 +536,8 @@ class Publisher:
                 m.publications.c.draft_id == pub.draft_id, m.publications.c.status == "published",
                 m.publications.c.external_url.is_not(None)).limit(1)).scalar()
             image = images.content(s, pub.draft_id)
+            doc = _line_doc(s, target, pub.mode)
+        token = LINE_DOC.set(doc)
         secret = None
         try:
             secret = resolve_secret(db, target) if target.secret_env else None
@@ -537,6 +560,8 @@ class Publisher:
                 s.execute(update(m.publications).where(m.publications.c.id == pub_id).values(
                     status="failed", error=msg[:500]))
             return {"status": "failed", "error": msg}
+        finally:
+            LINE_DOC.reset(token)
         with db.tenant(tenant_id) as s:
             if target.kind == "github" and target.site_id:  # the address from the pattern, in the site's own form
                 ext_url = seo.in_site_style(ext_url, seo.slash_style(s, target.site_id))
@@ -591,9 +616,11 @@ class Publisher:
             covers = {}
             for x in pubs:
                 covers[x.id] = images.content(s, x.draft_id)
+            doc = _line_doc(s, targets[pubs[0].target_id], pubs[0].mode)
         head, rest = pubs[0], pubs[1:]
         target = targets[head.target_id]
         more = [(targets[x.target_id], x, covers[x.id]) for x in rest]
+        token = LINE_DOC.set(doc)
         secret = None
         try:
             secret = resolve_secret(db, target) if target.secret_env else None
@@ -614,6 +641,8 @@ class Publisher:
                 s.execute(update(m.publications).where(p.id.in_([x.id for x in pubs])).values(
                     status="failed", error=msg[:500]))
             return {"status": "failed", "error": msg}
+        finally:
+            LINE_DOC.reset(token)
         with db.tenant(tenant_id) as s:
             if target.site_id:  # the addresses from the pattern, in the site's own form
                 slash = seo.slash_style(s, target.site_id)
@@ -1079,6 +1108,13 @@ class Publisher:
             urls.append(url or blob_url)
             titles.append(payload["title"])
             first_url = url if len(urls) == 1 else first_url
+        if staged and op == "publish":  # the editorial line, as it is today, goes with the article
+            doc = LINE_DOC.get()
+            for path in LINE_FILES if doc else ():
+                old = view.file(path, base)
+                new = (json.dumps(doc, ensure_ascii=False, indent=1) + "\n").encode()
+                if old is not None and old != new:
+                    staged[path] = new
         if not staged:  # nothing of it on the site any more, or all there already
             return None, urls
         files = list(staged.items())

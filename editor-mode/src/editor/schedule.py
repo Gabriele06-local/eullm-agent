@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select, text
 
-from . import briefing, images, jobs, models as m, news_base, opportunity, proposals, readers, repo, rubrics, searchconsole, social, sources, tenant_data, trends
+from . import briefing, images, jobs, models as m, news_base, opportunity, proposals, readers, repo, line, rubrics, searchconsole, social, sources, tenant_data, trends
 from .i18n import N_
 from .ingest import collect_archive
 from .progress import step as progress
@@ -404,6 +404,10 @@ class Runner:
                 rubrics.review(self.db, tenant, site.id, core)
             except Exception:
                 log.exception("rubrics of site %s failed", site.id)
+            try:  # the editorial line, written or made to evolve by the AI director (line.py)
+                line.review(self.db, tenant, site.id, core)
+            except Exception:
+                log.exception("editorial line of site %s failed", site.id)
             sources.discover(self.db, tenant, site.id, client, core)
 
     def morning(self, tenant: str, day: date, now: datetime, language: str = "it") -> int:

@@ -37,6 +37,7 @@ KINDS = {
     "auto": N_("Redazione automatica"),
     "brief": N_("Profilo dal contesto"),
     "evening": N_("Il Punto della Sera"),
+    "line": N_("Linea editoriale"),
     "request": N_("Articolo richiesto"),
     "wpmenu": N_("Menu del sito WordPress"),
 }
@@ -68,6 +69,16 @@ def _result(kind: str, r: dict, site_id, humanize: Callable[[str], str]) -> tupl
             return [t("Il Punto della Sera è pronto da rileggere: «{title}».", title=r.get("title", ""))], \
                 f"/drafts/{r['draft_id']}" if r.get("draft_id") else "/drafts", t("Leggi la bozza")
         kind = "auto"
+    if kind == "line":
+        said = [] if r.get("action") == "translate" else [
+            t("Il direttore AI ha cambiato la linea editoriale: {why}", why=r["why"]) if r.get("why")
+            else t("Linea editoriale scritta dal direttore AI.") if r.get("changed")
+            else t("Linea editoriale riletta: resta com'è.")]
+        if r.get("translated"):
+            said.append(t("Linea editoriale tradotta in: {languages}.", languages=", ".join(r["translated"])))
+        if not said:
+            said.append(t("Linea editoriale salvata: nessuna traduzione da fare."))
+        return said, _site_link(site_id, "/site?tab=auto#h-line"), t("Vedi la linea")
     if kind == "analysis":
         if r.get("status") == "failed":
             return [t("Il sito non si è potuto leggere.")] + [humanize(p) for p in r.get("problems") or []], \

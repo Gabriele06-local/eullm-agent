@@ -19,7 +19,7 @@ import json
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from . import credits, drafts, images, quotas, seo, style, usage
+from . import credits, drafts, images, line, quotas, seo, style, usage
 from . import models as m
 from .core_client import CoreClient, CoreError, extract_json
 from .i18n import N_
@@ -193,6 +193,8 @@ def translate(db, tenant_id: str, draft_id: int, language: str, core: CoreClient
             problem = str(e)
         else:
             heading = dict(zip(headings, out["headings"]))
+            # The newsroom's view keeps its fixed heading in every language (line.HEADING).
+            heading.update({h: line.heading(language) for h in headings if line.is_heading(h)})
             article = drafts.check(drafts.Article(
                 out["title"], out["subtitle"],
                 [drafts.Claim(text, c["sources"], heading.get(c["section"]) if c["section"] else None)

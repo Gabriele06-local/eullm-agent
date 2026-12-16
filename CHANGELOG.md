@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.40.0
+
+### Added
+
+- **Una redazione con un pensiero suo** (Francesco, 16 dicembre: "vogliamo
+  osare ancora di più? Come potremmo rendere ancora più indipendente la
+  redazione?"). Con la redazione automatica accesa, tre cose nuove, in
+  Redazione automatica › "Linea editoriale e parere della redazione". Il
+  parere parte spento: lo accende il proprietario con una spunta, perché una
+  redazione che esprime opinioni è una sua scelta.
+  - **Linea editoriale scritta e pubblica.** Un testo breve che dice ai
+    lettori come la redazione guarda le notizie e a cosa tiene. La scrive il
+    proprietario, oppure il direttore AI dal contesto e dalle direttive
+    ("Chiedi al direttore AI di scriverla"). Ogni lunedì, insieme alle
+    rubriche, il direttore AI può farla evolvere dalle posizioni prese in
+    settimana, cambiando solo poche frasi e dicendo perché in una riga per i
+    lettori; ogni cambio è nel registro, si annulla con un clic e si può
+    spegnere. Viene tradotta nelle altre lingue del sito.
+  - **Memoria delle posizioni prese.** Ogni parere e ogni Punto della Sera
+    lasciano da una a tre posizioni (tema e posizione). Quando torna su un
+    tema la redazione le riceve: resta coerente, oppure scrive in chiaro che
+    cambia idea e perché, e la posizione vecchia resta segnata come
+    "cambiata". Una posizione conta solo quando il suo articolo esce, e
+    sparisce se il caporedattore AI ha tagliato tutto il parere; il
+    proprietario la toglie dal pannello.
+  - **"Il parere della redazione"**, separato dai fatti, solo sulle notizie
+    che lo meritano: al massimo 2 al giorno (da 1 a 3). Prima di scrivere,
+    una breve occhiata (passo "Linea editoriale e parere della redazione",
+    instradabile in Consumi › Modello per passo) decide se per la sua linea
+    la redazione ha un punto suo; mai su incidenti, cronaca nera, morti,
+    sport o privati. Il parere è l'ultima sezione dell'articolo, con il suo
+    titolo fisso in ogni lingua, da 3 a 6 frasi: ognuna cita i fatti su cui
+    si regge e non ne aggiunge. Il caporedattore AI lo legge come opinione
+    dichiarata, contro la linea e le posizioni: non lo scarta per essere
+    un'opinione, taglia le frasi che aggiungono fatti o contraddicono una
+    posizione senza dirlo. Un parere scartato libera il suo posto del giorno.
+  - **Il Punto della Sera segue la linea** e lascia le sue posizioni; può
+    ricordare una posizione presa ("avevamo scritto che...") senza che conti
+    come fatto inventato.
+- **La linea sul sito.** Su un sito collegato con GitHub che ha il file
+  `src/data/redazia-line.json` (o `public/` o `data/`), ogni articolo porta
+  nello stesso commit la linea aggiornata: testo in ogni lingua, cosa non
+  cambia mai (nessun fatto senza fonte, opinioni etichettate, etichetta AI,
+  "quando cambiamo idea lo diciamo"), i cambi con il loro perché e le
+  posizioni con il link all'articolo. Un repository senza il file non viene
+  toccato. aitoday.it ha le pagine `/linea-editoriale` e
+  `/en/editorial-line`.
+
 ## 0.39.22
 
 ### Added

@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import and_, bindparam, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from . import connect, evergreen, menus, montage, opportunity as oppo, queue, ratelimit, readers, rubrics
+from . import connect, evergreen, line, menus, montage, opportunity as oppo, queue, ratelimit, readers, rubrics
 from .seo import slugify as seo_slug
 from . import activity as act, accounts, auth, autopilot, billing, credits, delivery, drafts, evening, i18n, jobs, manage, models as m, news_base, profile as prof, proposals as props, images, publishing, quotas, repo, tenant_data, translate as tr, trends, trials, usage, vault, searchconsole, videos as vids, weekly
 from .i18n import N_, t
@@ -1227,6 +1227,7 @@ def register(app, ctx) -> None:
                 m.editorial_profiles.c.site_id == site.id, m.editorial_profiles.c.status == "draft")
                 .order_by(m.editorial_profiles.c.version.desc()).limit(1)).scalar()),
             "rubrics": rubrics.panel(body) if body else None,
+            "line": line.panel(s, site.id, body),
             "auto_today": autopilot.today(s, site.id, start_of_day(s)),
             "auto_last": auto_last((body or {}).get("settings") or {}),
             "auto_allowed": quotas.autopilot_allowed(s),
@@ -1719,6 +1720,44 @@ def register(app, ctx) -> None:
         if not ok:
             return done("/site?tab=auto#h-rubrics", t("Niente da cambiare nelle rubriche."))
         return done("/site?tab=auto#h-rubrics", said)
+
+    @app.post("/ui/sites/{site_id}/line")
+    def ui_line(site_id: int, action: str = Form("save"), text: str = Form(""), evolve: str = Form(""),
+                opinions: str = Form(""), per_day: int = Form(2), position: int = Form(0),
+                c: auth.Caller = Depends(ctx.need("owner"))):
+        """The editorial line and the newsroom's view (line.py): the owner's
+        text and switches, the AI director asked to write or review it now,
+        its last change undone, a position taken away."""
+        back = "/site?tab=auto#h-line"
+        translate = False
+        with db.tenant(c.tenant_id) as s:
+            if action == "save":
+                try:
+                    res = line.save(s, site_id, text, evolve == "1", opinions == "1", per_day)
+                except ValueError:
+                    return done(back, t("La linea editoriale va da {a} a {b} caratteri: non salvata.",
+                                        a=line.TEXT_MIN // 2, b=line.TEXT_MAX))
+                if res is None:
+                    return done("/site", t("Approva prima il profilo: le proposte partono dalla linea approvata."))
+                translate = res["text"]
+                said = t("Linea editoriale salvata.") if res["text"] else t("Impostazioni salvate.")
+            elif action == "review":
+                said = t("Il direttore AI rilegge la linea editoriale: tra qualche minuto la trovi qui, con il perché "
+                         "di ogni cambio.")
+            elif action == "undo":
+                if not line.undo(s, site_id):
+                    return done(back, t("Niente da annullare."))
+                translate, said = True, t("Ultimo cambio della linea editoriale annullato.")
+            elif action == "forget":
+                if not line.forget(s, site_id, position):
+                    return done(back, t("Posizione non trovata."))
+                said = t("Posizione tolta: la redazione non la tiene più.")
+            else:
+                raise HTTPException(400, "unknown action")
+        if action == "review" or translate:
+            queue.enqueue(db, c.tenant_id, "line", f"line {site_id}",
+                          {"site_id": site_id, "action": "review" if action == "review" else "translate"})
+        return done(back, said)
 
     @app.post("/ui/sites/{site_id}/analysis")
     def ui_analysis(site_id: int, on: str = Form(""), c: auth.Caller = Depends(ctx.need("owner"))):

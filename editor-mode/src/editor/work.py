@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy import func, select
 
-from . import autopilot, delivery, drafts, evening as ev, images, menus, models as m, picks, profile as prof, proposals, quotas, sources, translate as tr, videos
+from . import autopilot, delivery, drafts, evening as ev, images, line, menus, models as m, picks, profile as prof, proposals, quotas, sources, translate as tr, videos
 from .i18n import N_
 from .progress import step
 from .queue import Handlers, Retry, enqueue
@@ -120,6 +120,8 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
         skipped = autopilot.worth_writing(db, tenant, args["proposal_id"], core_for(tenant))
         if skipped:
             return skipped
+        # On one or two stories a day the newsroom gives its own view, apart from the facts (line.py).
+        line.wanted(db, tenant, args["proposal_id"], core_for(tenant))
         try:
             did = write()
         except drafts.Thin as e:  # nothing paid: another proposal takes its place
@@ -172,6 +174,19 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
         if out.get("draft_id") and imager is not None:  # the cover follows, as a job of its own
             enqueue(db, tenant, "image", f"draft {out['draft_id']}", {"draft_id": out["draft_id"], "site_id": out["site_id"]})
         return out
+
+    def editorial_line(tenant: str, subject: str, args: dict) -> dict:
+        """The editorial line: written or reviewed by the AI director now,
+        asked by the owner ("review"), or only translated ("translate")."""
+        need(core, "model (Core)")
+        site_id = args["site_id"]
+        entry = None
+        if args.get("action") == "review":
+            step(N_("Il direttore AI rilegge la linea editoriale"))
+            entry = line.review(db, tenant, site_id, core_for(tenant), force=True)
+        langs = line.translate(db, tenant, site_id, core_for(tenant))
+        return {"site_id": site_id, "action": args.get("action") or "translate", "changed": bool(entry),
+                "why": (entry or {}).get("why"), "translated": langs}
 
     def evening(tenant: str, subject: str, args: dict) -> dict:
         """Il Punto della Sera: the director's analysis of the site's day.
@@ -380,6 +395,6 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
     return {"analysis": analysis, "discovery": discovery, "draft": draft, "publish": publish, "change": change, "tick": tick,
             "proposals": propose, "titles": titles, "archive": archive,
             "collect": collect, "translate": translation, "image": image,
-            "deliver": deliver, "auto": auto, "brief": brief, "evening": evening,
+            "deliver": deliver, "auto": auto, "brief": brief, "evening": evening, "line": editorial_line,
             "request": request, "wpmenu": wpmenu, "video_ideas": video_ideas, "video": video,
             "video_round": video_round, "video_language": video_language}

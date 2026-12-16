@@ -1233,7 +1233,9 @@ def themed(db, tenant_id: str, d) -> bool:
 def editor_check(db, tenant_id: str, d, body: dict, core: CoreClient, evening: bool = False,
                  one_outlet: bool = False) -> dict:
     """The AI editor-in-chief's verdict on a draft."""
-    lines = brief_lines(body) or ["Newsroom brief: none given"]
+    from . import line
+
+    lines = (brief_lines(body) or ["Newsroom brief: none given"]) + line.check_lines(body, d, evening)
     seo = d.seo or {}
     heads = [f"Headlines: title: {d.title} | subtitle: {d.subtitle or ''} | search title: {seo.get('title') or ''} | "
              f"search description: {seo.get('description') or ''}"]
