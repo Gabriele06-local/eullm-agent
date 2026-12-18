@@ -3197,5 +3197,6 @@
  "Posizione tolta: la redazione non la tiene più.": "Position removed: the newsroom no longer holds it.",
  "Niente da annullare.": "Nothing to undo.",
  "Posizione non trovata.": "Position not found.",
- "Il direttore AI rilegge la linea editoriale": "The AI director reviews the editorial line"
+ "Il direttore AI rilegge la linea editoriale": "The AI director reviews the editorial line",
+ "Il direttore AI non è riuscito a scrivere la linea editoriale: riprova da solo domani. Errore: {error}": "The AI director could not write the editorial line: it will try again by itself tomorrow. Error: {error}"
 }

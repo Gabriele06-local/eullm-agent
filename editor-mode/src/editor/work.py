@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy import func, select
 
 from . import autopilot, delivery, drafts, evening as ev, images, line, menus, models as m, picks, profile as prof, proposals, quotas, sources, translate as tr, videos
+from .core_client import CoreError
 from .i18n import N_
 from .progress import step
 from .queue import Handlers, Retry, enqueue
@@ -183,7 +184,10 @@ def handlers(db, http_factory=None, core=None, publisher=None, runner=None, imag
         entry = None
         if args.get("action") == "review":
             step(N_("Il direttore AI rilegge la linea editoriale"))
-            entry = line.review(db, tenant, site_id, core_for(tenant), force=True)
+            try:
+                entry = line.review(db, tenant, site_id, core_for(tenant), force=True)
+            except CoreError as e:  # said, not hidden: the hourly round tries again tomorrow
+                return {"site_id": site_id, "action": "review", "failed": str(e)[:300], "translated": []}
         langs = line.translate(db, tenant, site_id, core_for(tenant))
         return {"site_id": site_id, "action": args.get("action") or "translate", "changed": bool(entry),
                 "why": (entry or {}).get("why"), "translated": langs}

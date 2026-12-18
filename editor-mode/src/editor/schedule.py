@@ -173,6 +173,7 @@ class Runner:
             self.autopilot(tenant, now, tz, done, failed)
             self.rounds(tenant, now, tz, conf["briefing_hour"], done, failed)
             self.evening(tenant, now, tz, done, failed)
+            self.first_line(tenant, now, tz, done)
             self.video_round(tenant, now, tz, conf["briefing_hour"], done)
             if review_due(local, last_review):
                 self.step(tenant, "review", done, failed, lambda: self.review(tenant, client))
@@ -365,6 +366,29 @@ class Runner:
             enqueue(self.db, tenant, "evening", f"evening {site_id} {local.date().isoformat()}",
                     {"site_id": site_id, "tz": tz})
             done.append("evening")
+
+    def first_line(self, tenant: str, now: datetime, tz: str, done: list[str]) -> None:
+        """The editorial line of a site with the automatic newsroom and none
+        yet, written by the AI director by itself, as a `line` job: tried once
+        a day until it is there (Francesco 2026-12-18: two days after 0.40.0
+        aitoday.it still had none, it was waiting for Monday)."""
+        from .queue import enqueue
+
+        if self.core_for(tenant) is None:
+            return
+        day = now.astimezone(ZoneInfo(tz)).date().isoformat()
+        p = m.editorial_profiles.c
+        with self.db.tenant(tenant) as s:
+            ten = s.execute(select(m.tenants.c.autopilot)).first()
+            if ten is not None and not ten.autopilot:
+                return
+            due = [r.site_id for r in s.execute(select(p.site_id, p.body).where(p.status == "approved")).all()
+                   if line.needs_first(r.body, day)]
+            for site_id in due:
+                line.mark_tried(s, site_id, day)
+        for site_id in due:
+            enqueue(self.db, tenant, "line", f"line {site_id}", {"site_id": site_id, "action": "review"})
+            done.append("line")
 
     def video_round(self, tenant: str, now: datetime, tz: str, briefing_hour: int, done: list[str]) -> None:
         """The morning's ideas of social videos of each site or channel that
