@@ -73,6 +73,16 @@ def test_opportunity_ranks_relevant_topics_and_skips_others(db, tenant):
     assert set(ops[0].components) >= {"relevance", "hype", "freshness", "novelty", "source_quality"}
 
 
+def test_a_blocked_source_no_longer_scores_topics(db, tenant):
+    site_id = setup_site(db, tenant)
+    assert "Satellite" in {o.matched_subtopic for o in opp.score_site(db, tenant, site_id)}
+    with db.tenant(tenant) as s:
+        s.execute(text("UPDATE editor.sources SET status = 'rejected', status_set_by = 'francesco' "
+                       "WHERE name = 'news' AND shared = false AND site_id = :s"), {"s": site_id})
+    after = {o.matched_subtopic for o in opp.score_site(db, tenant, site_id)}
+    assert "Satellite" not in after and "Fibra" in after
+
+
 def test_site_history_lowers_novelty(db, tenant):
     site_id = setup_site(db, tenant)
     before = {o.matched_subtopic: o for o in opp.score_site(db, tenant, site_id)}
