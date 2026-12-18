@@ -39,15 +39,40 @@ impl Workspace {
             bail!("Access denied: invalid path");
         }
         let given = Path::new(input);
+        if given
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        {
+            bail!("Access denied: '..' is not allowed in paths");
+        }
+        if given.is_absolute() {
+            // Resolve through the deepest existing ancestor so platform spellings
+            // (\\?\ on Windows, /private symlinks on macOS) compare with the root.
+            let mut existing = given.to_path_buf();
+            let mut tail: Vec<std::ffi::OsString> = Vec::new();
+            while existing.symlink_metadata().is_err() {
+                let Some(name) = existing.file_name() else {
+                    bail!("Access denied: path outside the workspace");
+                };
+                tail.push(name.to_os_string());
+                existing = existing
+                    .parent()
+                    .context("Access denied: path outside the workspace")?
+                    .to_path_buf();
+            }
+            let mut canonical = existing
+                .canonicalize()
+                .context("Access denied: cannot resolve path")?;
+            if !canonical.starts_with(&self.root) {
+                bail!("Access denied: path outside the workspace");
+            }
+            for name in tail.iter().rev() {
+                canonical.push(name);
+            }
+            return Ok(canonical);
+        }
         let mut joined = self.root.clone();
-        let relative = if given.is_absolute() {
-            given
-                .strip_prefix(&self.root)
-                .map_err(|_| anyhow::anyhow!("Access denied: path outside the workspace"))?
-                .to_path_buf()
-        } else {
-            given.to_path_buf()
-        };
+        let relative = given.to_path_buf();
         for comp in relative.components() {
             match comp {
                 Component::Normal(part) => joined.push(part),
@@ -136,6 +161,16 @@ mod tests {
         assert!(w.resolve("/etc/passwd").is_err());
         let inside = w.root().join("x.txt");
         assert!(w.resolve(inside.to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn plain_absolute_paths_inside_are_accepted() {
+        let (w, base) = ws("plainabs");
+        let inside = base.join("ws").join("y.txt");
+        assert!(w.resolve(inside.to_str().unwrap()).is_ok());
+        assert!(w
+            .resolve(base.join("outside.txt").to_str().unwrap())
+            .is_err());
     }
 
     #[cfg(unix)]
