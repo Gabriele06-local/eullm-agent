@@ -500,6 +500,8 @@ def review(db, tenant_id: str, site_id: int, core: CoreClient | None, now: datet
             value, _calls = core.chat_json(REVIEW_SYSTEM, _review_prompt(body, st, titles), _review_validator(empty))
     except CoreError as e:
         log.warning("editorial line of site %s not reviewed: %s", site_id, e)
+        if force:
+            raise
         return None
     entry = None
 
@@ -577,6 +579,16 @@ def translate(db, tenant_id: str, site_id: int, core: CoreClient | None) -> list
     with db.tenant(tenant_id) as s:
         _edit(s, site_id, change)
     return list(value)
+
+
+def needs_first(body: dict | None, day: str) -> bool:
+    """A site with the automatic newsroom and no line yet, not tried today."""
+    st = state(body)
+    return bool(body) and _auto_on(body) and not st["text"].strip() and st.get("tried") != day
+
+
+def mark_tried(s, site_id: int, day: str) -> bool:
+    return _edit(s, site_id, lambda cur: cur.update(tried=day))
 
 
 def save(s, site_id: int, text: str, evolve: bool, opinions: bool, per_day: int) -> dict | None:

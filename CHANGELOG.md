@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.40.1
+
+### Fixed
+
+- **La prima linea editoriale si scrive da sola, senza aspettare il lunedì**
+  (Francesco, 18 dicembre: "ad oggi non ha scritto ancora la linea
+  editoriale come mai?"). Nella 0.40.0 una redazione automatica senza linea
+  la riceveva solo alla revisione del lunedì, quindi aitoday.it, aggiornata
+  mercoledì, ne era ancora senza. Ora il giro orario la fa scrivere al
+  direttore AI appena manca, una volta al giorno finché non c'è, anche con il
+  parere spento; il lunedì resta solo per farla evolvere.
+- **Un errore del modello si vede.** Se il direttore AI non riesce a
+  scrivere la linea, l'attività lo dice con l'errore, invece di "linea
+  riletta: resta com'è".
+
 ## 0.40.0
 
 ### Added

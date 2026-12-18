@@ -309,3 +309,43 @@ def test_the_evening_analysis_follows_the_line_and_leaves_its_positions(db, tena
     assert "we wrote that" in line.check_lines(body(db, tenant, site_id), d, evening=True)[-1]
     drafts.decide(db, tenant, did, True, ap.AUTO)
     assert [p["subject"] for p in line.active(body(db, tenant, site_id))] == ["Reti pubbliche"]
+
+
+def test_a_newsroom_without_a_line_gets_one_by_itself_once_a_day(db, tenant):
+    from types import SimpleNamespace as NS
+
+    from editor.schedule import Runner
+
+    site_id, _pid, _ = newsroom(db, tenant, text="")
+    with db.tenant(tenant) as s:  # the view off, as after the update: the line is written all the same
+        line.save(s, site_id, "", True, False, 2)
+    runner = NS(db=db, core_for=lambda t: object())
+    done = []
+    Runner.first_line(runner, tenant, NOW, "Europe/Rome", done)
+    Runner.first_line(runner, tenant, NOW + timedelta(hours=1), "Europe/Rome", done)
+    with db.tenant(tenant) as s:
+        jobs = s.execute(select(m.jobs.c.args).where(m.jobs.c.kind == "line")).scalars().all()
+    assert done == ["line"] and [j["action"] for j in jobs] == ["review"]
+    # The next day, still without a line, it tries again; once written, never again.
+    Runner.first_line(runner, tenant, NOW + timedelta(days=1), "Europe/Rome", done)
+    assert done == ["line", "line"]
+    with db.tenant(tenant) as s:
+        line.save(s, site_id, LINE, True, False, 2)
+    Runner.first_line(runner, tenant, NOW + timedelta(days=2), "Europe/Rome", done)
+    assert done == ["line", "line"]
+    # A model that fails says so instead of "the line stays as it is".
+    from editor.core_client import CoreError
+
+    class Broken:
+        def chat_json(self, *a, **kw):
+            raise CoreError("invalid JSON from model")
+
+    with db.tenant(tenant) as s:
+        line.save(s, site_id, "", True, False, 2)
+    try:
+        line.review(db, tenant, site_id, Broken(), NOW, force=True)
+    except CoreError:
+        pass
+    else:
+        raise AssertionError("a failed forced review was silent")
+    assert line.review(db, tenant, site_id, Broken(), NOW) is None

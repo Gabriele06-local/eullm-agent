@@ -69,6 +69,9 @@ def _result(kind: str, r: dict, site_id, humanize: Callable[[str], str]) -> tupl
             return [t("Il Punto della Sera è pronto da rileggere: «{title}».", title=r.get("title", ""))], \
                 f"/drafts/{r['draft_id']}" if r.get("draft_id") else "/drafts", t("Leggi la bozza")
         kind = "auto"
+    if kind == "line" and r.get("failed"):
+        return [t("Il direttore AI non è riuscito a scrivere la linea editoriale: riprova da solo domani. Errore: {error}",
+                  error=humanize(r["failed"]))], _site_link(site_id, "/site?tab=auto#h-line"), t("Vedi la linea")
     if kind == "line":
         said = [] if r.get("action") == "translate" else [
             t("Il direttore AI ha cambiato la linea editoriale: {why}", why=r["why"]) if r.get("why")

@@ -3197,5 +3197,6 @@
  "Posizione tolta: la redazione non la tiene più.": "Position entfernt: Die Redaktion vertritt sie nicht mehr.",
  "Niente da annullare.": "Nichts rückgängig zu machen.",
  "Posizione non trovata.": "Position nicht gefunden.",
- "Il direttore AI rilegge la linea editoriale": "Der KI-Direktor prüft die redaktionelle Linie"
+ "Il direttore AI rilegge la linea editoriale": "Der KI-Direktor prüft die redaktionelle Linie",
+ "Il direttore AI non è riuscito a scrivere la linea editoriale: riprova da solo domani. Errore: {error}": "Der KI-Direktor konnte die redaktionelle Linie nicht schreiben: Er versucht es morgen von selbst erneut. Fehler: {error}"
 }

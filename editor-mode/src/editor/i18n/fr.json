@@ -3197,5 +3197,6 @@
  "Posizione tolta: la redazione non la tiene più.": "Position retirée : la rédaction ne la tient plus.",
  "Niente da annullare.": "Rien à annuler.",
  "Posizione non trovata.": "Position introuvable.",
- "Il direttore AI rilegge la linea editoriale": "Le directeur IA relit la ligne éditoriale"
+ "Il direttore AI rilegge la linea editoriale": "Le directeur IA relit la ligne éditoriale",
+ "Il direttore AI non è riuscito a scrivere la linea editoriale: riprova da solo domani. Errore: {error}": "Le directeur IA n'a pas réussi à écrire la ligne éditoriale : il réessaiera tout seul demain. Erreur : {error}"
 }

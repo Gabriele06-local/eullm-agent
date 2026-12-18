@@ -3197,5 +3197,6 @@
  "Posizione tolta: la redazione non la tiene più.": "Posición quitada: la redacción ya no la sostiene.",
  "Niente da annullare.": "Nada que deshacer.",
  "Posizione non trovata.": "Posición no encontrada.",
- "Il direttore AI rilegge la linea editoriale": "El director IA revisa la línea editorial"
+ "Il direttore AI rilegge la linea editoriale": "El director IA revisa la línea editorial",
+ "Il direttore AI non è riuscito a scrivere la linea editoriale: riprova da solo domani. Errore: {error}": "El director IA no ha podido escribir la línea editorial: lo volverá a intentar solo mañana. Error: {error}"
 }
