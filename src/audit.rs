@@ -82,6 +82,12 @@ impl Audit {
         let file = opts
             .open(path)
             .with_context(|| format!("cannot open audit log {}", path.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .with_context(|| format!("cannot restrict permissions of {}", path.display()))?;
+        }
         Ok(Self {
             file: Mutex::new(file),
         })
@@ -206,6 +212,21 @@ mod tests {
             provider: "provider".into(),
             model: "model".into(),
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_log_is_tightened_to_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let path =
+            std::env::temp_dir().join(format!("eullm-audit-perm-{}.jsonl", std::process::id()));
+        std::fs::write(&path, "").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let audit = Audit::open(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        drop(audit);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
