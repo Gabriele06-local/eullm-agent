@@ -254,11 +254,14 @@ def _check(f: Field, value: str) -> str:
     if len(value) > (16384 if f.kind == "textarea" else 500):
         raise Invalid(N_("{label}: valore troppo lungo."))
     if f.kind == "number":
-        if not value.isdigit() or int(value) > (65535 if f.name == "EDITOR_SMTP_PORT" else 3650):
+        if not value.isascii() or not value.isdigit():
             raise Invalid(N_("{label}: serve un numero intero."))
-        if f.name == "EDITOR_SMTP_PORT" and int(value) < 1:
+        number = int(value)
+        if number > (65535 if f.name == "EDITOR_SMTP_PORT" else 3650):
             raise Invalid(N_("{label}: serve un numero intero."))
-        value = str(int(value))
+        if f.name == "EDITOR_SMTP_PORT" and number < 1:
+            raise Invalid(N_("{label}: serve un numero intero."))
+        value = str(number)
     if f.kind == "url":
         if not value.startswith(("https://", "http://")) or " " in value:
             raise Invalid(N_("{label}: serve un indirizzo che inizia con https://."))

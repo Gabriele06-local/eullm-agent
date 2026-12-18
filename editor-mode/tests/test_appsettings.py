@@ -102,7 +102,8 @@ def test_load_fills_the_environment_and_a_change_is_seen(admin, monkeypatch):
     assert appsettings.pending(admin)
 
 
-@pytest.mark.parametrize("name,value", [("EDITOR_SMTP_PORT", "porta"), ("EDITOR_TIMEZONE", "Europe/Atlantide"),
+@pytest.mark.parametrize("name,value", [("EDITOR_SMTP_PORT", "porta"), ("EDITOR_SMTP_PORT", "²"),
+                                        ("EDITOR_TIMEZONE", "Europe/Atlantide"),
                                         ("EDITOR_MOLLIE_API_KEY", "sk_123"), ("EDITOR_PUBLIC_URL", "app.redazia.com"),
                                         ("EDITOR_GSC_KEY", "{}"), ("EDITOR_IMAGES_QUALITY", "ultra"),
                                         ("EDITOR_SMTP_HOST", "a\nb")])
