@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 import respx
 from sqlalchemy import select, text
 
@@ -54,6 +55,20 @@ def setup_site(db, tenant):
     detect_topics(db, tenant)
     score_topics(db, tenant)
     return site_id
+
+
+def test_profile_edit_cli_validates_the_json(db, tenant, tmp_path, monkeypatch):
+    from editor import cli, profile
+
+    setup_site(db, tenant)
+    monkeypatch.setattr(cli, "_db", lambda: db)
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"subtopics": [{"name": "X", "keywords": ["x"], "share": 1.0}],
+                               "settings": {"min_relevance": 5}}), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        cli.main(["profile-edit", "blog.example", str(bad), "--tenant", tenant])
+    with db.tenant(tenant) as s:
+        assert len(s.execute(select(m.editorial_profiles.c.id)).all()) == 1
 
 
 def test_null_angle_and_why_now_become_empty():

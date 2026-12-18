@@ -244,6 +244,10 @@ def cmd_profile_approve(a):
 def cmd_profile_edit(a):
     from . import profile
     body = json.load(open(a.file, encoding="utf-8"))
+    try:
+        body = profile.validate_edit(body)
+    except ValueError as e:
+        sys.exit(f"invalid profile: {e}")
     with _db().tenant(a.tenant) as s:
         pid = profile.edit(s, a.tenant, _site_id(s, a.domain), body)
     print(f"new draft {pid}: approve it to use it")
